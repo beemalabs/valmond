@@ -1,0 +1,26 @@
+import starterLooks from "../../public/js/looks.js";
+
+export const starter = {
+  brand: "VALMOND",
+  season: "Autumn / Winter 26",
+  collectionTitle: "Nine worlds, one walk.",
+  collectionDescription: "Wool, silk and raw denim meet changing light, from graphite concrete to pale lilac plaster.",
+  houseQuote: "“Clothes should arrive the way light does — quietly, and all at once.”",
+  houseDescription: "VALMOND works from cloth outward. We start with the weight of a coat, the fall of a pleat and the line a sleeve leaves against the light.",
+  houseClosing: "A charcoal bomber starts the walk. Silk and raw denim follow, then black satin and a slate knit shaped at the shoulder.",
+  contactEmail: "clientcare@valmond.example",
+  looks: starterLooks.map((look, index) => {
+    const art = index + 1;
+    return { ...look, id: `look-${art}`, art, modelImage: null, worldImage: null };
+  }),
+};
+
+export const publicPath = (slug) => slug === "valmond" ? "/" : `/s/${slug}`;
+
+export function modelSource(look, format = "webp") {
+  return look.modelImage ? `/media/${look.modelImage}` : `/assets/looks/look${look.art}.${format}`;
+}
+
+export function worldSource(look, small = false) {
+  return look.worldImage ? `/media/${look.worldImage}` : `/assets/worlds/world${look.art}${small ? "-sm" : ""}.webp`;
+}

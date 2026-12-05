@@ -1,0 +1,25 @@
+{
+  "name": "valmond",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Run the storefront and merchant editor in one Node.js 24+ process. Install Node.js, then run `npm start`.",
+  "homepage": "https://github.com/beemalabs/valmond#readme",
+  "bugs": {
+    "url": "https://github.com/beemalabs/valmond/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/beemalabs/valmond.git"
+  },
+  "license": "ISC",
+  "author": "",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node app/server.mjs",
+    "merchant:add": "node app/server.mjs add-merchant",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
