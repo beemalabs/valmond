@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en" data-tone="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="The VALMOND Autumn / Winter 26 runway. Nine looks, each in a world of its own.">
+  <title>VALMOND, Autumn / Winter 26</title>
+  <script>document.documentElement.classList.add('js');</script>
+  <link rel="stylesheet" href="css/style.css">
+  <script defer src="js/looks.js"></script>
+  <script defer src="js/main.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#runway">Skip to the runway</a>
+
+  <div class="loader" id="loader" role="status" aria-label="Loading the runway">
+    <div class="loader__content" aria-hidden="true">
+      <div class="loader__mark">VALMOND</div>
+      <div class="loader__track"><span class="loader__fill"></span></div>
+      <span class="loader__percent">0%</span>
+    </div>
+  </div>
+
+  <header class="site-header" id="site-header">
+    <a class="brand" href="#runway" aria-label="Valmond runway">VALMOND</a>
+    <nav class="site-nav" aria-label="Main navigation">
+      <a href="#collection" data-filter="men">Men</a>
+      <a href="#collection" data-filter="women">Women</a>
+      <a href="#collection">Collections</a>
+      <a href="#collection" data-filter="all">New Arrivals</a>
+    </nav>
+    <div class="header-actions">
+      <button class="header-action" id="search-button" type="button" aria-label="Search" aria-haspopup="dialog" aria-controls="site-search">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="10.75" cy="10.75" r="5.75"></circle>
+          <path d="m15 15 4.25 4.25"></path>
+        </svg>
+        <span class="header-action__label">Search</span>
+      </button>
+      <button class="header-action" id="bag-button" type="button" aria-label="Shopping bag, 0 items" aria-haspopup="dialog" aria-controls="shop-drawer">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 8.5h14l1.15 12H3.85L5 8.5Z"></path>
+          <path d="M9 9V6a3 3 0 0 1 6 0v3"></path>
+        </svg>
+        <span class="header-action__label">Bag</span>
+        <span class="bag-count" aria-hidden="true">0</span>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="runway" id="runway" tabindex="-1" aria-label="Autumn / Winter 26 — The Runway">
+      <div class="runway__worlds" aria-hidden="true">
+        <div class="world is-active">
+          <picture class="world__media">
+            <source srcset="assets/worlds/world1-sm.webp" media="(max-width: 860px)" type="image/webp">
+            <img src="assets/worlds/world1.webp" width="2400" height="1350" alt="" fetchpriority="high">
+          </picture>
+        </div>
+      </div>
+      <div class="runway__shade" aria-hidden="true"></div>
+      <div class="runway__words" aria-hidden="true">
+        <div class="runway-word">URBAN</div>
+      </div>
+      <div class="runway__models" aria-hidden="true">
+        <div class="runway-model">
+          <img class="model-photo" src="assets/looks/look1.webp" width="530" height="1500" alt="" fetchpriority="high">
+        </div>
+      </div>
+      <div class="runway__leak" aria-hidden="true"></div>
+      <div class="runway__grain" aria-hidden="true"></div>
+
+      <div class="runway__ui">
+        <div class="runway-copy">
+          <div class="runway-copy__lines">
+            <p class="runway-copy__eyebrow">Men — Utility</p>
+            <h1 class="runway-copy__title">City Uniform</h1>
+            <p class="runway-copy__description">A charcoal bomber over a black tee, with wide cargo trousers and a glint of silver.</p>
+          </div>
+          <button class="shop-button" type="button" aria-haspopup="dialog" aria-controls="shop-drawer">
+            <span>Shop the look</span><span aria-hidden="true">→</span>
+          </button>
+        </div>
+
+        <div class="runway-controls" role="group" aria-label="Runway controls">
+          <div class="runway-counter" aria-hidden="true">
+            <span class="runway-counter__window"><span class="runway-counter__digits">01</span></span>
+            <span class="runway-counter__total">/ 09</span>
+          </div>
+          <div class="runway-progress" role="group" aria-label="Choose a look"></div>
+          <div class="runway-controls__buttons">
+            <button class="round-button" id="runway-prev" type="button" aria-label="Previous look">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6 6-6-6 6-6"></path></svg>
+            </button>
+            <button class="round-button" id="runway-pause" type="button" aria-label="Pause autoplay">
+              <svg class="icon pause-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5v11m6-11v11"></path></svg>
+              <svg class="icon play-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 9 6-9 6V6Z"></path></svg>
+            </button>
+            <button class="round-button" id="runway-next" type="button" aria-label="Next look">
+              <svg class="progress-ring" viewBox="0 0 46 46" aria-hidden="true">
+                <circle cx="23" cy="23" r="22.25" pathLength="1"></circle>
+              </svg>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"></path></svg>
+            </button>
+          </div>
+        </div>
+
+        <a class="scroll-cue" href="#collection"><span>Scroll · The collection</span><span class="scroll-cue__line" aria-hidden="true"></span></a>
+      </div>
+      <p class="visually-hidden" id="runway-announcement" aria-live="polite"></p>
+    </section>
+
+    <section class="collection" id="collection" aria-labelledby="collection-title">
+      <div class="editorial-shell">
+        <div class="collection__intro">
+          <p class="editorial-label">Autumn / Winter 26 — The Runway</p>
+          <h2 class="collection__title" id="collection-title">Nine worlds, <em>one walk.</em></h2>
+          <div class="collection__bar">
+            <p>Wool, silk and raw denim meet changing light, from graphite concrete to pale lilac plaster.</p>
+            <div class="collection-filters" role="group" aria-label="Filter the collection">
+              <button class="filter-chip" type="button" data-filter="all" aria-pressed="true" aria-controls="collection-grid">All</button>
+              <button class="filter-chip" type="button" data-filter="men" aria-pressed="false" aria-controls="collection-grid">Men</button>
+              <button class="filter-chip" type="button" data-filter="women" aria-pressed="false" aria-controls="collection-grid">Women</button>
+            </div>
+          </div>
+        </div>
+        <div class="collection-grid" id="collection-grid"></div>
+        <p class="visually-hidden" id="collection-status" aria-live="polite"></p>
+        <noscript>
+          <ol class="collection-index">
+            <li>City Uniform</li><li>The Ivory Suit</li><li>Rouge After Dark</li>
+            <li>Sand and Linen</li><li>Raw Indigo</li><li>The Camel Coat</li>
+            <li>Black Satin</li><li>The Field Jacket</li><li>Soft Sculpture</li>
+          </ol>
+        </noscript>
+      </div>
+    </section>
+
+    <section class="house" id="house" aria-labelledby="house-title">
+      <div class="house-marquee">
+        <div class="house-marquee__track" aria-hidden="true">
+          <div class="house-marquee__group">
+            <span>URBAN</span><span>IVORY</span><span>ROUGE</span><span>RIVIERA</span><span>INDIGO</span>
+            <span>CAMEL</span><span>NOCTURNE</span><span>MOSS</span><span>FORM</span>
+          </div>
+        </div>
+        <button class="house-marquee__toggle" id="marquee-toggle" type="button" aria-label="Pause the house marquee" aria-pressed="false">
+          <svg class="icon pause-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5v11m6-11v11"></path></svg>
+          <svg class="icon play-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 9 6-9 6V6Z"></path></svg>
+        </button>
+      </div>
+      <div class="editorial-shell house__editorial">
+        <h2 class="editorial-label" id="house-title">The house</h2>
+        <blockquote class="house__quote">“Clothes should arrive the way light does — <em>quietly, and all at once.</em>”</blockquote>
+        <div class="house__copy">
+          <p>VALMOND works from cloth outward. We start with the weight of a coat, the fall of a pleat and the line a sleeve leaves against the light.</p>
+          <p>A charcoal bomber starts the walk. Silk and raw denim follow, then black satin and a slate knit shaped at the shoulder.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="editorial-shell">
+      <div class="site-footer__main">
+        <section class="private-list" id="private-list" aria-labelledby="private-list-title">
+          <h2 id="private-list-title">The private list</h2>
+          <p>Runway releases and seasonal notes from VALMOND.</p>
+          <form id="private-list-form">
+            <div class="private-list__field">
+              <label class="visually-hidden" for="private-email">Email address</label>
+              <input id="private-email" type="email" autocomplete="email" placeholder="Email address" aria-describedby="private-list-feedback" required>
+              <button type="submit">Join <span aria-hidden="true">→</span></button>
+            </div>
+            <p id="private-list-feedback" class="private-list__feedback" aria-live="polite"></p>
+          </form>
+        </section>
+        <nav class="footer-links" aria-label="Footer">
+          <div class="footer-links__column">
+            <h3 class="editorial-label">Client care</h3>
+            <a href="mailto:clientcare@valmond.example">Contact</a>
+            <button type="button" data-open-bag aria-haspopup="dialog" aria-controls="shop-drawer">Shopping bag</button>
+          </div>
+          <div class="footer-links__column">
+            <h3 class="editorial-label">Maison</h3>
+            <a href="#runway">The runway</a>
+            <a href="#collection">The collection</a>
+            <a href="#house">The house</a>
+          </div>
+          <div class="footer-links__column">
+            <h3 class="editorial-label">Follow</h3>
+            <a href="https://www.instagram.com/">Instagram</a>
+            <a href="https://www.pinterest.com/">Pinterest</a>
+            <a href="#private-list">The private list</a>
+          </div>
+        </nav>
+      </div>
+      <div class="site-footer__wordmark">
+        <a class="footer-mark" href="#runway" aria-label="Valmond, back to the runway">VALMOND</a>
+      </div>
+      <div class="site-footer__fine-print">
+        <small>© 2026 VALMOND</small>
+        <small>Autumn / Winter 26</small>
+      </div>
+    </div>
+  </footer>
+
+  <dialog class="overlay drawer" id="shop-drawer" aria-labelledby="drawer-title">
+    <header class="dialog-heading">
+      <div>
+        <p class="editorial-label" id="drawer-eyebrow"></p>
+        <h2 class="dialog-title" id="drawer-title">Shop the look</h2>
+      </div>
+      <button class="dialog-close" type="button" data-dismiss-dialog aria-label="Close drawer" autofocus>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+      </button>
+    </header>
+
+    <div class="drawer__body">
+      <div id="drawer-look" class="drawer__look">
+        <div class="drawer__hero" aria-hidden="true">
+          <img class="drawer__world" src="assets/worlds/world1.jpg" width="960" height="540" alt="" loading="lazy">
+          <img class="drawer__model" src="assets/looks/look1.png" alt="" loading="lazy">
+        </div>
+        <fieldset class="size-picker">
+          <legend class="editorial-label">Size</legend>
+          <div class="size-picker__options">
+            <label class="size-chip"><input type="radio" name="look-size" value="XS"><span>XS</span></label>
+            <label class="size-chip"><input type="radio" name="look-size" value="S"><span>S</span></label>
+            <label class="size-chip"><input type="radio" name="look-size" value="M" checked><span>M</span></label>
+            <label class="size-chip"><input type="radio" name="look-size" value="L"><span>L</span></label>
+            <label class="size-chip"><input type="radio" name="look-size" value="XL"><span>XL</span></label>
+          </div>
+        </fieldset>
+        <ul class="piece-list" id="drawer-pieces" aria-label="Pieces in this look"></ul>
+      </div>
+      <div id="drawer-bag" class="drawer__bag" hidden>
+        <p class="bag-empty" id="bag-empty">Your bag is empty.</p>
+        <ul class="piece-list" id="bag-pieces" aria-label="Pieces in the bag"></ul>
+      </div>
+    </div>
+
+    <footer class="drawer__footer">
+      <p class="drawer-toast" id="drawer-toast" role="status" aria-atomic="true"></p>
+      <div class="drawer-total">
+        <span class="editorial-label" id="drawer-total-label">Full look</span>
+        <span class="drawer-total__price" id="drawer-total-price"></span>
+      </div>
+      <button id="add-full-look" class="drawer-buy" type="button"><span>Add the full look</span><span aria-hidden="true">→</span></button>
+    </footer>
+  </dialog>
+
+  <dialog class="overlay search-dialog" id="site-search" aria-labelledby="search-title">
+    <div class="dialog-heading">
+      <h2 class="dialog-title" id="search-title">Search the collection</h2>
+      <button class="dialog-close" type="button" data-dismiss-dialog aria-label="Close search">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+      </button>
+    </div>
+    <form class="search-form" id="search-form" role="search">
+      <label class="visually-hidden" for="search-query">Search the collection</label>
+      <input type="search" id="search-query" placeholder="Look, fabric or piece" autocomplete="off" autofocus>
+    </form>
+    <p class="search-empty" id="search-empty" role="status" hidden>No looks match this search.</p>
+    <ul class="search-results" id="search-results" aria-label="Matching looks"></ul>
+  </dialog>
+
+  <template id="look-card-template">
+    <article class="look-card">
+      <a class="look-card__link" href="#runway">
+        <div class="look-card__scene" aria-hidden="true">
+          <img class="look-card__world" width="1280" height="720" alt="" loading="lazy" decoding="async">
+          <span class="look-card__word"></span>
+          <div class="look-card__figure">
+            <img class="look-card__model" alt="" loading="lazy" decoding="async">
+          </div>
+          <span class="look-card__number"></span>
+        </div>
+        <div class="look-card__caption">
+          <h3 class="look-card__title"></h3>
+          <span class="look-card__view">View on the runway <span aria-hidden="true">→</span></span>
+          <p class="editorial-label look-card__eyebrow"></p>
+        </div>
+      </a>
+    </article>
+  </template>
+
+  <template id="piece-template">
+    <li class="piece">
+      <span class="piece__photo" aria-hidden="true"></span>
+      <div class="piece__description">
+        <h3 class="piece__title"></h3>
+        <p class="piece__detail"></p>
+        <span class="piece__price"></span>
+      </div>
+      <button class="piece__add" type="button">Add</button>
+    </li>
+  </template>
+</body>
+</html>

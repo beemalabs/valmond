@@ -1,0 +1,239 @@
+You are building a premium, sellable website template: VALMOND, a fashion house's runway lookbook. 
+Work as a senior web designer and creative technologist. 
+Build it in phases, and stop and report at each checkpoint rather than silently simplifying anything, above all the look change on the runway.
+\
+
+\
+\### 1. Concept
+\
+Brand placeholder: \*\*VALMOND\*\*, Autumn / Winter 26, "The Runway". 
+The site opens on one full-screen stage that shows one look at a time. 
+Each of the nine looks has a world of its own, a monochrome colour-field set (graphite concrete with light shafts, an ivory plaster arch, crimson velvet curtains, a sand-haze desert, an indigo painted canvas, camel limewash with leaf shadows, a magenta smoke stage, a moss-green painted canvas, lilac sculptural forms). 
+A giant serif word (URBAN, IVORY, ROUGE, RIVIERA, INDIGO, CAMEL, NOCTURNE, MOSS, FORM) sits behind a full-body model cut-out. 
+Every 6.5 s the runway moves on: the next world wipes in from the side with a light leak riding the wipe's edge, the old model ghosts out while the new one walks in, the word dissolves and rebuilds letter by letter, and the type recolours for the new world. 
+Tone of voice: quiet luxury, short and exact ("A softly structured ivory blazer over a taupe silk camisole, with a pleated wide-leg trouser that falls just so.").
+\
+
+\
+\### 2. Stack
+\
+Static site, no build step and no libraries: \`index.html\`, \`css/style.css\`, \`js/looks.js\` (every look's word, copy, colours and drawer pieces), \`js/main.js\`, \`assets/looks/\` and \`assets/worlds/\`. 
+Animation is CSS keyframes and transitions, with colour custom properties registered through \`@property\`. 
+Google Fonts: \*\*Bodoni Moda\*\* (variable, optical size on: the giant word, logo, titles, counter, prices) and \*\*Jost\*\* 300/400/500 (body, nav, eyebrows and buttons in tracked capitals). 
+It must run from any static host (\`npx serve .\`) and straight from file://.
+\
+
+\
+\### 3. Assets (make these first)
+\
+\- \*\*Nine models\*\*: Higgsfield Soul 2.0 at 9:16 and 2k, each a full-body lookbook photo on a plain light grey seamless backdrop (prompts in section 9). Run Higgsfield's background removal on each. Then keep only the largest alpha shape (Soul sometimes frames the shot as a photographed page, which leaves a sliver at the top), trim to the outline with 6 px padding, and export \`assets/looks/look\<n>.webp\` 1500 px tall, quality 86, alpha kept.
+\
+\- \*\*Nine worlds\*\*: GPT Image 2.6 at 16:9, 2k, quality high, each an empty set with an open centre, a floor in the bottom fifth and a single monochrome colour grade (prompts in section 9). Export \`assets/worlds/world\<n>.webp\` at 2400 px wide (quality 80) and \`world\<n>-sm.webp\` at 1280 px (quality 78).
+\
+\- Write \`\_tools/prep.py\` (Pillow, with numpy and scipy optional for the largest-shape clean-up) that does both from \`\_raw/models/\<n>.png\` and \`\_raw/worlds/\<n>.png\`, so a buyer can drop in their own.
+\
+Keep the images under 2 MB in total. Cinema-style image models tend to ignore the colour direction for empty sets, so use GPT Image 2.6 for the worlds.
+\
+
+\
+\### 4. Colours that follow the world
+\
+Register \`--ink\`, \`--word-c\` and \`--shade\` with \`@property\` (syntax \`\<color>\`) and give \`html\` a 1 s transition on them (1.1 s for the shade), easing \`cubic-bezier(.76,0,.18,1)\`. Each look in \`js/looks.js\` carries \`tone\` (dark or light), \`ink\` (type and controls), \`word_c\` (the giant word) and \`shade\` (an rgba tint), and changing look sets them on \`document.documentElement\` about 360 ms into the wipe. Also set \`--on-ink\`, the text colour on a filled \`--ink\` button: near-black on dark worlds, cream on light ones. Five worlds are dark (graphite, crimson, indigo, magenta, moss) with cream type, and four are light (ivory, sand, camel, lilac) with deep brown or ink type.
+\
+
+\
+\### 5. The runway stage
+\
+Full viewport (100svh, min 600px), \`overflow: hidden\`, \`isolation: isolate\`, \`touch-action: pan-y\`. The layers, back to front:
+\
+1\. \*\*Worlds\*\*: all nine stacked at \`inset: -2.5%\` (room for parallax), the inactive ones \`visibility: hidden\`. The active image drifts on a 16 s alternate keyframe (scale 1.02 to 1.07, a touch of translate).
+\
+2\. \*\*Shade\*\*: a gradient of \`--shade\` from the bottom, a radial pool of it at the bottom left, and a soft vignette. It grounds the model's feet and keeps the copy readable on every world.
+\
+3\. \*\*Giant word\*\*: Bodoni Moda 400, \`line-height: .74\`, letter-spacing −0.012em, colour \`--word-c\`, centred horizontally. Size it in JavaScript: measure each word at 100px once the font has loaded, then fit it to 80% of the width, capped at 34% of the stage height (94% and 24% under 860px). On desktop, place its centre at 50% of the stage but lift it so its line box ends at least 30px above the copy block's eyebrow, never higher than 30%. Each letter is its own inline-block span.
+\
+4\. \*\*Model\*\*: centred at 53% (50% on phones), bottom 3.5svh, \`height: min(86svh, 150vw)\`, with a soft drop shadow and a blurred dark ellipse under the feet. Once settled it breathes on a 7 s alternate keyframe (\`translateY(-.35%) scale(1.004)\`, origin at the feet).
+\
+5\. \*\*Light leak\*\*: a wide band of warm white gradient (blurred 18px, \`mix-blend-mode: screen\`) over everything.
+\
+6\. \*\*Grain\*\*: SVG fractal noise at 7% with \`mix-blend-mode: overlay\`, jittering in 6 steps a second.
+\
+7\. \*\*UI\*\*: the copy bottom left, the controls bottom right, a vertical "Scroll · The collection" cue on the right edge.
+\
+
+\
+\*\*Copy, bottom left\*\* (max 400px): eyebrow ("MEN — UTILITY", Jost 11px, 0.28em tracking), the title in Bodoni Moda (up to 52px), a two-line description in Jost 300, and a square-cornered outline "SHOP THE LOOK →" button whose fill rises from the bottom on hover in \`--ink\` with \`--on-ink\` text.
+\
+
+\
+\*\*Controls, bottom right\*\*: the counter ("01" in Bodoni Moda italic, 52px, then "/ 09" small), nine 1px progress segments (the current one fills over 6.5 s, the earlier ones stay full, each is a button), then three 46px round buttons: previous, pause/play and next. The next button carries a ring (an SVG circle) that draws itself in step with the progress.
+\
+
+\
+\### 6. The look change (the heart of it)
+\
+\`go(next, dir)\` with dir = +1 for next and −1 for previous. Ignore new requests while one is under way (released at 80% of the wipe). Keep the wipe at 1300 ms (\`--wipe\`). In one call:
+\
+1\. \*\*World\*\*: the next world gets \`is-entering\` plus \`from-right\` (or \`from-left\`). Its mask is a linear gradient, transparent to 40% then black from 60%, at \`mask-size: 250% 100%\`. Animating \`mask-position\` from 0% to 100% sweeps a soft-edged reveal across the stage from right to left (the mirror for going back). Its image settles from scale 1.14 to 1.02 over 1.5 times the wipe. When the wipe's own \`animationend\` fires (with a timeout as a backstop), the old world loses \`is-active\` and the new one takes it.
+\
+2\. \*\*Light leak\*\*: restart the leak's keyframe in the same direction. It travels from \`translateX(36%)\` to \`translateX(-36%)\` over the wipe, fading in by 14% and out from 82%, so the brightest line rides the wipe's edge.
+\
+3\. \*\*Colours\*\*: set the theme properties (section 4) about 360 ms in.
+\
+4\. \*\*Word\*\*: the old word's letters lift away (\`translateY(-12%)\`, blur 14px, fade, 750 ms, 28 ms stagger) and the element is removed. A new word is built and its letters rise in from \`translateY(22%) scale(1.06)\` with blur 16px (1250 ms, ease-out, 55 ms stagger starting at 320 ms).
+\
+5\. \*\*Model\*\*: the old model leaves over 950 ms to \`translateX(calc(-50% - dir \* 5vw))\`, blurring 9px as it fades, so it ghosts across the new one. The new model arrives over 1350 ms (from 180 ms) from \`translateX(calc(-50% + dir \* 7vw)) scale(1.02)\` with blur 12px. It is fully opaque by 55%, then settles and starts breathing.
+\
+6\. \*\*Copy\*\*: each line (eyebrow, title, description) lifts out (−14px, blur 6px, 500 ms) with a 60 ms stagger. At 480 ms the text is swapped and the lines rise back in from +18px (1 s).
+\
+7\. \*\*Counter\*\*: the number rolls up and out and back in from below (900 ms), and the digits change at the midpoint.
+\
+
+\
+\*\*Autoplay\*\*: one requestAnimationFrame loop adds the elapsed time (each frame's step capped at 100 ms) and moves on at 6.5 s. It holds while the user has paused, while less than 35% of the stage is on screen, while the drawer is open, while the tab is hidden, and with \`?autoplay=0\` in the URL. The same loop draws the progress segments and the ring.
+\
+
+\
+\*\*Inputs\*\*: the buttons and segments, left and right arrow keys while the stage is in view, Space to pause when nothing is focused, and a horizontal swipe on touch (over 50px, and more sideways than vertical).
+\
+
+\
+\*\*Pointer parallax\*\* (fine pointers only, not under reduced motion): the same loop eases the pointer (factor 0.06) and moves three layers: the worlds −14px/−8px, the word 9px/5px and the model 22px/9px, so the model floats in front of its world.
+\
+
+\
+\### 7. Collection, house, footer, drawer
+\
+\- \*\*Header\*\*: fixed, three columns. VALMOND in Bodoni Moda with 0.44em tracking on the left. Men, Women, Collections and New Arrivals in the middle, with an underline that draws in on hover. Search and a bag with its count on the right. It uses \`--ink\` over the stage, and once the stage has scrolled away it becomes a blurred cream bar with dark type.
+\
+\- \*\*Collection\*\*: a cream section. "Autumn / Winter 26 — The Runway", a huge "Nine worlds, \*one walk.\*" in Bodoni Moda (italic on the second half), a short lede and All / Men / Women filter chips (the header's Men and Women links filter too). Then a 3-column grid of 4:5 cards, each a miniature of the stage: its world, its word fitted to the card, the model, the number in italics, then the title, "View on the runway →" and the eyebrow. On hover the world zooms, the model lifts and the word's tracking opens. Clicking a card scrolls to the top and runs that look. Cards rise in as they enter the viewport.
+\
+\- \*\*House\*\*: near-black. A marquee of the nine words in Bodoni Moda, alternating upright and faded italic. Then the eyebrow "The house", a large quote ("Clothes should arrive the way light does — \*quietly, and all at once.\*") and two short paragraphs.
+\
+\- \*\*Footer\*\*: cream. A "private list" email form with inline validation, three link columns (Client care, Maison, Follow), a giant VALMOND wordmark fitted to the width, and the fine print.
+\
+\- \*\*Shop-the-look drawer\*\*: a 480px cream panel from the right over a dimmed, blurred scrim. "Look 03 / 09 — Men — Evening" and the title, a hero strip (the world with the model), size chips (XS to XL), and the look's pieces. Each piece is a thumbnail cropped from the model cut-out with \`background-size: 290%\` and a position per piece (top, mid, low, feet), plus its name, material, price and an Add button. A sticky footer shows the full look's total and "Add the full look". Adding bumps the bag count and shows a toast. Escape, the scrim and the close button all shut it, and focus goes back to "Shop the look". The bag is a demo.
+\
+
+\
+\### 8. Loader, phone, motion
+\
+\- \*\*Loader\*\*: VALMOND in tracked Bodoni Moda on near-black, a thin progress line and an italic percentage. It waits only for the first world, the first model and the fonts (6 s failsafe), then fades. The other eight load behind it. The copy, controls and header fade up after it, then the first word and model play in.
+\
+\- \*\*Under 860px\*\*: the nav links hide. The model stands higher (\`height: min(66svh, 128vw)\`, top 13svh) with the word at 44%. The counter and progress sit in a row under the model, the description and round buttons hide, and swiping drives the runway. The collection goes to 2 columns at 1100px and 1 at 560px.
+\
+\- \*\*\`prefers-reduced-motion\`\*\*: the wipe takes 1 ms, the leak, drift, breathing, grain and marquee stop, and the letters and model change in 0.4 s.
+\
+
+\
+\### 9. Image prompts
+\
+Models: Higgsfield Soul 2.0, 9:16, quality 2k (about 0.12 credits each), then Higgsfield background removal. Worlds: GPT Image 2.6, 16:9, 2k, quality high (2 credits each).
+\
+
+\
+\--- M01 · look1 · URBAN
+\
+Full-body high-fashion lookbook photo of a young male model with tousled dark hair, wearing an oversized charcoal technical bomber jacket over a black tee, a thin silver chain, black wide cargo trousers with strap details and chunky black-and-white sneakers. Standing relaxed facing the camera, hands in pockets, confident gaze. Entire body visible from top of head to shoes with margin above and below, centered. Plain seamless light grey studio backdrop, soft even studio light, sharp focus, luxury menswear campaign.
+\
+
+\
+\--- M02 · look2 · IVORY
+\
+Full-body high-fashion lookbook photo of an elegant female model with dark hair slicked back into a low bun, wearing an ivory oversized tailored blazer, a taupe silk camisole and matching ivory wide-leg pleated trousers, cream pointed shoes. Standing tall facing the camera, one hand in pocket, calm gaze. Entire body visible from top of head to shoes with margin above and below, centered. Plain seamless light grey studio backdrop, soft even studio light, sharp focus, quiet luxury campaign.
+\
+
+\
+\--- M03 · look3 · ROUGE
+\
+Full-body high-fashion lookbook photo of a male model with wavy brown hair, wearing a burgundy leather overshirt jacket over an open-collar deep red silk shirt, high-waisted burgundy wool pleated trousers with a black belt, burgundy leather boots. Standing relaxed facing the camera, hands in pockets, intense gaze. Entire body visible from top of head to shoes with margin above and below, centered. Plain seamless light grey studio backdrop, soft even studio light, sharp focus, luxury menswear campaign.
+\
+
+\
+\--- M04 · look4 · RIVIERA
+\
+Full-body high-fashion lookbook photo of a tanned male model with dark curly hair, wearing a sand-colored linen overshirt with chest pockets, sleeves rolled, over a sage green t-shirt, cream pleated linen trousers, suede loafers, a steel watch. Standing relaxed facing the camera, hands in pockets, head tilted slightly up. Entire body visible from top of head to shoes with margin above and below, centered. Plain seamless light grey studio backdrop, soft even studio light, sharp focus, summer menswear campaign.
+\
+
+\
+\--- M05 · look5 · INDIGO
+\
+Full-body high-fashion lookbook photo of a female model with shoulder-length wavy auburn hair, wearing a cropped indigo raw-denim trucker jacket, a white ribbed tank and matching indigo wide-leg high-waisted jeans, white leather sneakers. Standing confidently facing the camera, one hand in pocket. Entire body visible from top of head to shoes with margin above and below, centered. Plain seamless light grey studio backdrop, soft even studio light, sharp focus, premium denim campaign.
+\
+
+\
+\--- M06 · look6 · CAMEL
+\
+Full-body high-fashion lookbook photo of a male model with short dark hair and light stubble, wearing a long camel wool overcoat open over a cream cable-knit sweater, oatmeal tailored trousers and tan suede chelsea boots. Standing relaxed facing the camera, hands in coat pockets. Entire body visible from top of head to shoes with margin above and below, centered. Plain seamless light grey studio backdrop, soft even studio light, sharp focus, quiet luxury menswear campaign.
+\
+
+\
+\--- M07 · look7 · NOCTURNE
+\
+Full-body high-fashion lookbook photo of a striking female model with sleek long black hair, wearing a sharp black satin tuxedo blazer worn as a top, a fluid black satin column skirt to the ankle, and black strappy heels, a single silver cuff. Standing tall facing the camera, one hand on hip, cool gaze. Entire body visible from top of head to shoes with margin above and below, centered. Plain seamless light grey studio backdrop, soft even studio light, sharp focus, evening wear campaign.
+\
+
+\
+\--- M08 · look8 · MOSS
+\
+Full-body high-fashion lookbook photo of a male model with swept-back brown hair, wearing an olive green cotton field jacket open over an unbuttoned beige linen shirt, stone-colored relaxed wide trousers and brown leather loafers. Standing relaxed facing the camera, hands in pockets, easy smile. Entire body visible from top of head to shoes with margin above and below, centered. Plain seamless light grey studio backdrop, soft even studio light, sharp focus, earthy menswear campaign.
+\
+
+\
+\--- M09 · look9 · FORM
+\
+Full-body high-fashion lookbook photo of a female model with a sleek dark bob, wearing a sculptural slate blue-grey knit top with structured shoulders and matching high-waisted palazzo trousers in the same blue-grey, pointed grey shoes. Standing tall facing the camera, hands relaxed, serene gaze. Entire body visible from top of head to shoes with margin above and below, centered. Plain seamless light grey studio backdrop, soft even studio light, sharp focus, minimalist designer campaign.
+\
+
+\
+\--- W01 · world1 · graphite
+\
+Editorial fashion set photograph, completely empty. A minimal graphite-grey concrete studio wall filling the frame, two broad diagonal shafts of pale daylight falling from the upper left across the wall, soft atmospheric haze, a smooth dark charcoal floor meeting the wall at the bottom fifth with a soft horizon line. Monochrome graphite, charcoal and warm grey colour grade. Symmetrical frontal view, open empty centre, no people, no props, no text. Luxury fashion campaign backdrop, subtle film grain.
+\
+
+\
+\--- W02 · world2 · ivory
+\
+Editorial fashion set photograph, completely empty. A warm ivory lime-plaster wall filling the frame with one tall round-topped arched niche in the exact centre, a soft golden glow of sunlight radiating from inside the arch, gentle gradient shadows, a pale cream stone floor meeting the wall at the bottom fifth. Monochrome ivory, cream and pale gold colour grade, very light and airy. Symmetrical frontal view, no people, no props, no text. Quiet luxury fashion campaign backdrop, subtle film grain.
+\
+
+\
+\--- W03 · world3 · crimson
+\
+Editorial fashion set photograph, completely empty. Floor-to-ceiling crimson-magenta velvet curtains in tall even vertical folds filling the entire background, a soft spotlight glow in the centre, a glossy deep red floor at the bottom fifth with a soft reflection. Monochrome crimson, raspberry and deep wine-red colour grade, saturated and rich. Symmetrical frontal view, open empty centre, no people, no props, no text. Luxury fashion campaign backdrop, subtle film grain.
+\
+
+\
+\--- W04 · world4 · sand
+\
+Editorial fashion set photograph, completely empty. A bleached sunlit summer backdrop: soft hazy sand-coloured sky gradient fading into pale warm sand dunes with a very low soft horizon at the bottom fifth, warm sunlight haze, dreamy and minimal. Monochrome sand, cream and pale apricot colour grade, bright and airy. Symmetrical frontal view, open empty centre, no people, no props, no text. Summer fashion campaign backdrop, subtle film grain.
+\
+
+\
+\--- W05 · world5 · indigo
+\
+Editorial fashion set photograph, completely empty. A hand-painted mottled canvas studio backdrop in indigo and denim blue, lighter cornflower glow in the centre fading to deep navy at the edges and corners, soft painterly cloud texture, a seamless floor at the bottom fifth. Monochrome indigo, denim and navy blue colour grade. Symmetrical frontal view, open empty centre, no people, no props, no text. Premium denim campaign backdrop, subtle film grain.
+\
+
+\
+\--- W06 · world6 · camel
+\
+Editorial fashion set photograph, completely empty. A warm camel and oatmeal limewash wall filling the frame, soft late-afternoon window light falling as a large blurred rectangle with gentle leaf shadows, a pale oak floor at the bottom fifth. Monochrome camel, oatmeal, honey and warm beige colour grade. Symmetrical frontal view, open empty centre, no windows visible, no people, no props, no text. Quiet luxury fashion campaign backdrop, subtle film grain.
+\
+
+\
+\--- W07 · world7 · magenta
+\
+Editorial fashion set photograph, completely empty. A dark nightclub stage after dark: deep plum and hot magenta smoke haze, several soft vertical light beams fading down from above, a glossy black floor at the bottom fifth catching magenta reflections. Monochrome magenta, fuchsia, plum and near-black colour grade, sultry. Symmetrical frontal view, open empty centre, no people, no equipment, no props, no text. Evening wear fashion campaign backdrop, subtle film grain.
+\
+
+\
+\--- W08 · world8 · moss
+\
+Editorial fashion set photograph, completely empty. A painterly hand-painted mottled canvas backdrop in sage, olive and moss green, like soft foliage dissolving into fog, lighter misty glow in the centre and deeper olive at the edges, a seamless floor at the bottom fifth. Monochrome sage, olive and moss green colour grade, earthy and dreamy. Symmetrical frontal view, open empty centre, no people, no props, no text. Earthy fashion campaign backdrop, subtle film grain.
+\
+
+\
+\--- W09 · world9 · lilac
+\
+Editorial fashion set photograph, completely empty. A soft lavender-grey and slate-blue studio, a few large smooth sculptural plaster curves and a tall rounded monolith placed far to the left and far to the right edges, softly side-lit, gentle gradient light, a seamless pale lilac floor at the bottom fifth. Monochrome lavender, lilac, slate and periwinkle colour grade. Symmetrical frontal view, wide open empty centre, no people, no text. Minimalist designer fashion campaign backdrop, subtle film grain.
