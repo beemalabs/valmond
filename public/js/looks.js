@@ -1,5 +1,5 @@
 // Position names describe where each piece sits in the full-body cut-out.
-window.VALMOND_LOOKS = [
+const starterLooks = [
   {
     word: "URBAN",
     title: "City Uniform",
@@ -152,3 +152,6 @@ window.VALMOND_LOOKS = [
     ],
   },
 ];
+
+if (typeof module !== "undefined") module.exports = starterLooks;
+else window.VALMOND_LOOKS = starterLooks;

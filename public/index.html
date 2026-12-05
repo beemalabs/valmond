@@ -6,6 +6,7 @@
   <meta name="description" content="The VALMOND Autumn / Winter 26 runway. Nine looks, each in a world of its own.">
   <title>VALMOND, Autumn / Winter 26</title>
   <script>document.documentElement.classList.add('js');</script>
+  <script id="storefront-data" type="application/json">[]</script>
   <link rel="stylesheet" href="css/style.css">
   <script defer src="js/looks.js"></script>
   <script defer src="js/main.js"></script>
@@ -15,14 +16,14 @@
 
   <div class="loader" id="loader" role="status" aria-label="Loading the runway">
     <div class="loader__content" aria-hidden="true">
-      <div class="loader__mark">VALMOND</div>
+      <div class="loader__mark" data-content="brand">VALMOND</div>
       <div class="loader__track"><span class="loader__fill"></span></div>
       <span class="loader__percent">0%</span>
     </div>
   </div>
 
   <header class="site-header" id="site-header">
-    <a class="brand" href="#runway" aria-label="Valmond runway">VALMOND</a>
+    <a class="brand" href="#runway" aria-label="Valmond runway" data-content="brand">VALMOND</a>
     <nav class="site-nav" aria-label="Main navigation">
       <a href="#collection" data-filter="men">Men</a>
       <a href="#collection" data-filter="women">Women</a>
@@ -53,18 +54,18 @@
       <div class="runway__worlds" aria-hidden="true">
         <div class="world is-active">
           <picture class="world__media">
-            <source srcset="assets/worlds/world1-sm.webp" media="(max-width: 860px)" type="image/webp">
-            <img src="assets/worlds/world1.webp" width="2400" height="1350" alt="" fetchpriority="high">
+            <source data-opening="small-world" srcset="assets/worlds/world1-sm.webp" media="(max-width: 860px)" type="image/webp">
+            <img data-opening="world" src="assets/worlds/world1.webp" width="2400" height="1350" alt="" fetchpriority="high">
           </picture>
         </div>
       </div>
       <div class="runway__shade" aria-hidden="true"></div>
       <div class="runway__words" aria-hidden="true">
-        <div class="runway-word">URBAN</div>
+        <div class="runway-word" data-content="word">URBAN</div>
       </div>
       <div class="runway__models" aria-hidden="true">
         <div class="runway-model">
-          <img class="model-photo" src="assets/looks/look1.webp" width="530" height="1500" alt="" fetchpriority="high">
+          <img class="model-photo" data-opening="model" src="assets/looks/look1.webp" width="530" height="1500" alt="" fetchpriority="high">
         </div>
       </div>
       <div class="runway__leak" aria-hidden="true"></div>
@@ -73,9 +74,9 @@
       <div class="runway__ui">
         <div class="runway-copy">
           <div class="runway-copy__lines">
-            <p class="runway-copy__eyebrow">Men — Utility</p>
-            <h1 class="runway-copy__title">City Uniform</h1>
-            <p class="runway-copy__description">A charcoal bomber over a black tee, with wide cargo trousers and a glint of silver.</p>
+            <p class="runway-copy__eyebrow" data-content="lookCategory">Men — Utility</p>
+            <h1 class="runway-copy__title" data-content="lookTitle">City Uniform</h1>
+            <p class="runway-copy__description" data-content="lookDescription">A charcoal bomber over a black tee, with wide cargo trousers and a glint of silver.</p>
           </div>
           <button class="shop-button" type="button" aria-haspopup="dialog" aria-controls="shop-drawer">
             <span>Shop the look</span><span aria-hidden="true">→</span>
@@ -113,10 +114,10 @@
     <section class="collection" id="collection" aria-labelledby="collection-title">
       <div class="editorial-shell">
         <div class="collection__intro">
-          <p class="editorial-label">Autumn / Winter 26 — The Runway</p>
-          <h2 class="collection__title" id="collection-title">Nine worlds, <em>one walk.</em></h2>
+          <p class="editorial-label" data-content="collectionSeason">Autumn / Winter 26 — The Runway</p>
+          <h2 class="collection__title" id="collection-title" data-content="collectionTitle">Nine worlds, <em>one walk.</em></h2>
           <div class="collection__bar">
-            <p>Wool, silk and raw denim meet changing light, from graphite concrete to pale lilac plaster.</p>
+            <p data-content="collectionDescription">Wool, silk and raw denim meet changing light, from graphite concrete to pale lilac plaster.</p>
             <div class="collection-filters" role="group" aria-label="Filter the collection">
               <button class="filter-chip" type="button" data-filter="all" aria-pressed="true" aria-controls="collection-grid">All</button>
               <button class="filter-chip" type="button" data-filter="men" aria-pressed="false" aria-controls="collection-grid">Men</button>
@@ -127,7 +128,7 @@
         <div class="collection-grid" id="collection-grid"></div>
         <p class="visually-hidden" id="collection-status" aria-live="polite"></p>
         <noscript>
-          <ol class="collection-index">
+          <ol class="collection-index" data-content="collectionIndex">
             <li>City Uniform</li><li>The Ivory Suit</li><li>Rouge After Dark</li>
             <li>Sand and Linen</li><li>Raw Indigo</li><li>The Camel Coat</li>
             <li>Black Satin</li><li>The Field Jacket</li><li>Soft Sculpture</li>
@@ -139,7 +140,7 @@
     <section class="house" id="house" aria-labelledby="house-title">
       <div class="house-marquee">
         <div class="house-marquee__track" aria-hidden="true">
-          <div class="house-marquee__group">
+          <div class="house-marquee__group" data-content="marquee">
             <span>URBAN</span><span>IVORY</span><span>ROUGE</span><span>RIVIERA</span><span>INDIGO</span>
             <span>CAMEL</span><span>NOCTURNE</span><span>MOSS</span><span>FORM</span>
           </div>
@@ -151,10 +152,10 @@
       </div>
       <div class="editorial-shell house__editorial">
         <h2 class="editorial-label" id="house-title">The house</h2>
-        <blockquote class="house__quote">“Clothes should arrive the way light does — <em>quietly, and all at once.</em>”</blockquote>
+        <blockquote class="house__quote" data-content="houseQuote">“Clothes should arrive the way light does — <em>quietly, and all at once.</em>”</blockquote>
         <div class="house__copy">
-          <p>VALMOND works from cloth outward. We start with the weight of a coat, the fall of a pleat and the line a sleeve leaves against the light.</p>
-          <p>A charcoal bomber starts the walk. Silk and raw denim follow, then black satin and a slate knit shaped at the shoulder.</p>
+          <p data-content="houseDescription">VALMOND works from cloth outward. We start with the weight of a coat, the fall of a pleat and the line a sleeve leaves against the light.</p>
+          <p data-content="houseClosing">A charcoal bomber starts the walk. Silk and raw denim follow, then black satin and a slate knit shaped at the shoulder.</p>
         </div>
       </div>
     </section>
@@ -196,11 +197,11 @@
         </nav>
       </div>
       <div class="site-footer__wordmark">
-        <a class="footer-mark" href="#runway" aria-label="Valmond, back to the runway">VALMOND</a>
+        <a class="footer-mark" href="#runway" aria-label="Valmond, back to the runway" data-content="brand">VALMOND</a>
       </div>
       <div class="site-footer__fine-print">
-        <small>© 2026 VALMOND</small>
-        <small>Autumn / Winter 26</small>
+        <small data-content="copyright">© 2026 VALMOND</small>
+        <small data-content="season">Autumn / Winter 26</small>
       </div>
     </div>
   </footer>

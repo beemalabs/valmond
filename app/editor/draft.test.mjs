@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { starter } from "../storefront/content.mjs";
+import { editDraft, lookFields, storefrontFields } from "./draft.mjs";
+import { FormError } from "../validation.mjs";
+
+function lookForm(look) {
+  const form = new FormData();
+  for (const field of lookFields) form.set(field.name, look[field.name]);
+  for (const [index, piece] of look.pieces.entries()) {
+    form.set(`product-${index}-name`, piece.name);
+    form.set(`product-${index}-material`, piece.material);
+    form.set(`product-${index}-price`, String(piece.price));
+    form.set(`product-${index}-id`, piece.shopifyProductId ?? "");
+  }
+  return form;
+}
+
+test("merchants can add empty runway looks from settings or a look panel", async () => {
+  const draft = structuredClone(starter);
+  const settingsForm = new FormData();
+  for (const field of storefrontFields) settingsForm.set(field.name, draft[field.name]);
+  const form = lookForm(draft.looks[0]);
+  const originalCount = draft.looks.length;
+
+  await editDraft(draft, "settings", settingsForm, "add-look");
+  await editDraft(draft, draft.looks[0].id, form, "add-look");
+
+  assert.equal(draft.looks.length, originalCount + 2);
+  assert.equal(draft.looks.at(-2).title, `New Look ${originalCount + 1}`);
+  assert.equal(draft.looks.at(-1).title, `New Look ${originalCount + 2}`);
+  assert.notEqual(draft.looks.at(-2).id, draft.looks.at(-1).id);
+  assert.deepEqual(draft.looks.at(-1).pieces, []);
+  assert.equal(draft.looks.at(-1).modelImage, null);
+  assert.equal(draft.looks.at(-1).worldImage, null);
+  assert.equal(starter.looks.length, originalCount);
+});
+
+test("merchants can delete a selected look but must keep one", async () => {
+  const draft = structuredClone(starter);
+  const selectedId = draft.looks[2].id;
+  const originalCount = draft.looks.length;
+
+  await editDraft(draft, selectedId, new FormData(), "delete-look");
+
+  assert.equal(draft.looks.length, originalCount - 1);
+  assert.equal(draft.looks.some((look) => look.id === selectedId), false);
+
+  const lastLookDraft = { ...draft, looks: [draft.looks[0]] };
+  await assert.rejects(
+    editDraft(lastLookDraft, lastLookDraft.looks[0].id, new FormData(), "delete-look"),
+    (error) => error instanceof FormError && error.message === "At least one runway look must remain.",
+  );
+});
+
+test("merchants can add a product with its Shopify ID to a look", async () => {
+  const draft = structuredClone(starter);
+  const look = { ...structuredClone(draft.looks[0]), id: "look-with-products", pieces: [] };
+  draft.looks.push(look);
+  const form = new FormData();
+  for (const field of lookFields) form.set(field.name, look[field.name]);
+  form.set("new-product-name", "Linen jacket");
+  form.set("new-product-material", "European linen");
+  form.set("new-product-price", "249.50");
+  form.set("new-product-id", "123456789");
+
+  await editDraft(draft, look.id, form, "add-product");
+
+  assert.deepEqual(look.pieces, [{
+    name: "Linen jacket",
+    material: "European linen",
+    price: 249.5,
+    position: "mid",
+    shopifyProductId: "gid://shopify/Product/123456789",
+  }]);
+});
+
+test("merchants must enter a valid Shopify ID when adding a product", async () => {
+  const draft = structuredClone(starter);
+  const look = { ...structuredClone(draft.looks[0]), id: "look-invalid-product", pieces: [] };
+  draft.looks.push(look);
+  const form = new FormData();
+  for (const field of lookFields) form.set(field.name, look[field.name]);
+  form.set("new-product-name", "Linen jacket");
+  form.set("new-product-material", "");
+  form.set("new-product-price", "249.50");
+  form.set("new-product-id", "not-a-shopify-id");
+
+  await assert.rejects(
+    editDraft(draft, look.id, form, "add-product"),
+    (error) => error instanceof FormError && error.field === "new-product-id",
+  );
+  assert.deepEqual(look.pieces, []);
+});
+
+test("merchants can edit product details and Shopify IDs", async () => {
+  const draft = structuredClone(starter);
+  const look = draft.looks[0];
+  const form = lookForm(look);
+  form.set("product-0-name", "Reworked bomber");
+  form.set("product-0-material", "Recycled nylon");
+  form.set("product-0-price", "915.25");
+  form.set("product-0-id", "gid://shopify/Product/987654321");
+
+  await editDraft(draft, look.id, form, "save");
+
+  assert.equal(look.pieces[0].name, "Reworked bomber");
+  assert.equal(look.pieces[0].material, "Recycled nylon");
+  assert.equal(look.pieces[0].price, 915.25);
+  assert.equal(look.pieces[0].shopifyProductId, "gid://shopify/Product/987654321");
+});
+
+test("merchants can delete a product from a look", async () => {
+  const draft = structuredClone(starter);
+  const look = draft.looks[0];
+  const removedName = look.pieces[1].name;
+  const form = new FormData();
+  form.set("delete-product", "1");
+
+  await editDraft(draft, look.id, form, "delete-product");
+
+  assert.equal(look.pieces.length, 3);
+  assert.equal(look.pieces.some((piece) => piece.name === removedName), false);
+});

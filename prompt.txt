@@ -17,20 +17,20 @@ Tone of voice: quiet luxury, short and exact ("A softly structured ivory blazer 
 \
 \### 2. Stack
 \
-Static site, no build step and no libraries: \`index.html\`, \`css/style.css\`, \`js/looks.js\` (every look's word, copy, colours and drawer pieces), \`js/main.js\`, \`assets/looks/\` and \`assets/worlds/\`. 
+Static site, no build step and no libraries: \`public/index.html\`, \`public/css/style.css\`, \`public/js/looks.js\` (every look's word, copy, colours and drawer pieces), \`public/js/main.js\`, \`public/assets/looks/\` and \`public/assets/worlds/\`.
 Animation is CSS keyframes and transitions, with colour custom properties registered through \`@property\`. 
 Google Fonts: \*\*Bodoni Moda\*\* (variable, optical size on: the giant word, logo, titles, counter, prices) and \*\*Jost\*\* 300/400/500 (body, nav, eyebrows and buttons in tracked capitals). 
-It must run from any static host (\`npx serve .\`) and straight from file://.
+It must run from any static host (\`npx serve public\`) and straight from \`public/index.html\` via file://.
 \
 
 \
 \### 3. Assets (make these first)
 \
-\- \*\*Nine models\*\*: Higgsfield Soul 2.0 at 9:16 and 2k, each a full-body lookbook photo on a plain light grey seamless backdrop (prompts in section 9). Run Higgsfield's background removal on each. Then keep only the largest alpha shape (Soul sometimes frames the shot as a photographed page, which leaves a sliver at the top), trim to the outline with 6 px padding, and export \`assets/looks/look\<n>.webp\` 1500 px tall, quality 86, alpha kept.
+\- \*\*Nine models\*\*: Higgsfield Soul 2.0 at 9:16 and 2k, each a full-body lookbook photo on a plain light grey seamless backdrop (prompts in section 9). Run Higgsfield's background removal on each. Then keep only the largest alpha shape (Soul sometimes frames the shot as a photographed page, which leaves a sliver at the top), trim to the outline with 6 px padding, and export \`public/assets/looks/look\<n>.webp\` 1500 px tall, quality 86, alpha kept.
 \
-\- \*\*Nine worlds\*\*: GPT Image 2.6 at 16:9, 2k, quality high, each an empty set with an open centre, a floor in the bottom fifth and a single monochrome colour grade (prompts in section 9). Export \`assets/worlds/world\<n>.webp\` at 2400 px wide (quality 80) and \`world\<n>-sm.webp\` at 1280 px (quality 78).
+\- \*\*Nine worlds\*\*: GPT Image 2.6 at 16:9, 2k, quality high, each an empty set with an open centre, a floor in the bottom fifth and a single monochrome colour grade (prompts in section 9). Export \`public/assets/worlds/world\<n>.webp\` at 2400 px wide (quality 80) and \`world\<n>-sm.webp\` at 1280 px (quality 78).
 \
-\- Write \`\_tools/prep.py\` (Pillow, with numpy and scipy optional for the largest-shape clean-up) that does both from \`\_raw/models/\<n>.png\` and \`\_raw/worlds/\<n>.png\`, so a buyer can drop in their own.
+\- Write \`tools/prep.py\` (Pillow, with numpy and scipy optional for the largest-shape clean-up) that does both from \`tools/raw/models/\<n>.png\` and \`tools/raw/worlds/\<n>.png\`, so a buyer can drop in their own.
 \
 Keep the images under 2 MB in total. Cinema-style image models tend to ignore the colour direction for empty sets, so use GPT Image 2.6 for the worlds.
 \
@@ -38,7 +38,7 @@ Keep the images under 2 MB in total. Cinema-style image models tend to ignore th
 \
 \### 4. Colours that follow the world
 \
-Register \`--ink\`, \`--word-c\` and \`--shade\` with \`@property\` (syntax \`\<color>\`) and give \`html\` a 1 s transition on them (1.1 s for the shade), easing \`cubic-bezier(.76,0,.18,1)\`. Each look in \`js/looks.js\` carries \`tone\` (dark or light), \`ink\` (type and controls), \`word_c\` (the giant word) and \`shade\` (an rgba tint), and changing look sets them on \`document.documentElement\` about 360 ms into the wipe. Also set \`--on-ink\`, the text colour on a filled \`--ink\` button: near-black on dark worlds, cream on light ones. Five worlds are dark (graphite, crimson, indigo, magenta, moss) with cream type, and four are light (ivory, sand, camel, lilac) with deep brown or ink type.
+Register \`--ink\`, \`--word-c\` and \`--shade\` with \`@property\` (syntax \`\<color>\`) and give \`html\` a 1 s transition on them (1.1 s for the shade), easing \`cubic-bezier(.76,0,.18,1)\`. Each look in \`public/js/looks.js\` carries \`tone\` (dark or light), \`ink\` (type and controls), \`word_c\` (the giant word) and \`shade\` (an rgba tint), and changing look sets them on \`document.documentElement\` about 360 ms into the wipe. Also set \`--on-ink\`, the text colour on a filled \`--ink\` button: near-black on dark worlds, cream on light ones. Five worlds are dark (graphite, crimson, indigo, magenta, moss) with cream type, and four are light (ivory, sand, camel, lilac) with deep brown or ink type.
 \
 
 \
@@ -237,3 +237,4 @@ Editorial fashion set photograph, completely empty. A painterly hand-painted mot
 \--- W09 · world9 · lilac
 \
 Editorial fashion set photograph, completely empty. A soft lavender-grey and slate-blue studio, a few large smooth sculptural plaster curves and a tall rounded monolith placed far to the left and far to the right edges, softly side-lit, gentle gradient light, a seamless pale lilac floor at the bottom fifth. Monochrome lavender, lilac, slate and periwinkle colour grade. Symmetrical frontal view, wide open empty centre, no people, no text. Minimalist designer fashion campaign backdrop, subtle film grain.
+\

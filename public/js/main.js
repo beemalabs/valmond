@@ -2,7 +2,9 @@
   "use strict";
 
   const root = document.documentElement;
-  const looks = window.VALMOND_LOOKS;
+  const storefrontData = document.querySelector("#storefront-data");
+  const hasCustomLooks = storefrontData && storefrontData.textContent.trim() !== "[]";
+  const looks = hasCustomLooks ? JSON.parse(storefrontData.textContent) : window.VALMOND_LOOKS;
   if (!looks?.length) {
     root.classList.remove("js");
     return;
@@ -21,6 +23,7 @@
   const [eyebrow, title, description] = copyLines.children;
   const counter = runway.querySelector(".runway-counter");
   const digits = counter.querySelector(".runway-counter__digits");
+  counter.querySelector(".runway-counter__total").textContent = `/ ${String(looks.length).padStart(2, "0")}`;
   const progress = runway.querySelector(".runway-progress");
   const pause = runway.querySelector("#runway-pause");
   const nextButton = runway.querySelector("#runway-next");
@@ -58,13 +61,24 @@
   const parallax = [["world", -14, -8], ["word", 9, 5], ["model", 22, 9]];
 
   const ordinal = (number) => String(number + 1).padStart(2, "0");
-  const modelPath = (position, format = "webp") => `assets/looks/look${position + 1}.${format}`;
-  const worldPath = (position, small = false) => `assets/worlds/world${position + 1}${small ? "-sm" : ""}.webp`;
+  const assets = new URL("../assets/", document.currentScript.src);
 
-  function setImage(image, webpSource, compatibleSource) {
-    image.dataset.compatibleSrc = compatibleSource;
-    if (compatibleImages) useCompatibleImage(image);
-    else if (image.getAttribute("src") !== webpSource) image.src = webpSource;
+  function modelPath(position, format = "webp") {
+    const { art = position + 1, modelImage } = looks[position];
+    return new URL(modelImage ? `/media/${modelImage}` : `looks/look${art}.${format}`, assets).href;
+  }
+
+  function worldPath(position, small = false, format = "webp") {
+    const { art = position + 1, worldImage } = looks[position];
+    return new URL(worldImage ? `/media/${worldImage}`
+      : `worlds/world${art}${small ? "-sm" : ""}.${format}`, assets).href;
+  }
+
+  function setImage(image, source, compatibleSource) {
+    if (source === compatibleSource) delete image.dataset.compatibleSrc;
+    else image.dataset.compatibleSrc = compatibleSource;
+    if (compatibleImages && image.dataset.compatibleSrc) useCompatibleImage(image);
+    else if (image.src !== source) image.src = source;
   }
 
   function setModelImage(image, position) {
@@ -72,19 +86,23 @@
   }
 
   function setWorldImage(image, position, responsive = false) {
-    if (responsive && !compatibleImages) {
+    if (responsive) {
       const picture = image.parentElement;
-      let source = picture.querySelector("source");
-      if (!source) {
-        source = document.createElement("source");
-        source.media = smallStage.media;
-        source.type = "image/webp";
-        picture.prepend(source);
+      if (compatibleImages || looks[position].worldImage) {
+        picture.querySelector("source")?.remove();
+      } else {
+        let source = picture.querySelector("source");
+        if (!source) {
+          source = document.createElement("source");
+          source.media = smallStage.media;
+          source.type = "image/webp";
+          picture.prepend(source);
+        }
+        const smallWorld = worldPath(position, true);
+        if (source.srcset !== smallWorld) source.srcset = smallWorld;
       }
-      const smallWorld = worldPath(position, true);
-      if (source.srcset !== smallWorld) source.srcset = smallWorld;
     }
-    setImage(image, worldPath(position, !responsive), `assets/worlds/world${position + 1}.jpg`);
+    setImage(image, worldPath(position, !responsive), worldPath(position, false, "jpg"));
   }
 
   function useCompatibleImage(image) {
@@ -245,6 +263,7 @@
     eyebrow.textContent = `${look.gender} — ${look.category}`;
     title.textContent = look.title;
     description.textContent = look.description;
+    copy.querySelector(".shop-button").hidden = !look.pieces.length;
   }
 
   function drawProgress() {
@@ -707,7 +726,9 @@
     const searchList = search.querySelector("#search-results");
     const noMatches = search.querySelector("#search-empty");
     const bag = new Map();
-    const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+    const currency = new Intl.NumberFormat("en-US", {
+      style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 2,
+    });
     const keywords = looks.map(({ word, title, gender, category, pieces }) =>
       [word, title, gender, category, ...pieces.flatMap(({ name, material }) => [name, material])].join(" ").toLowerCase());
     let shoppingIndex = 0;

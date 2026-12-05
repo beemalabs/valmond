@@ -1,9 +1,9 @@
 """Prepare the nine VALMOND looks and worlds with Pillow.
 
-Place the background-removed model PNGs in _raw/models/1.png through 9.png
-and the world PNGs in _raw/worlds/1.png through 9.png.
+Place the background-removed model PNGs in tools/raw/models/1.png through 9.png
+and the world PNGs in tools/raw/worlds/1.png through 9.png.
 Install Pillow with `python -m pip install Pillow`, then run
-`python _tools/prep.py`. Installing NumPy and SciPy speeds up alpha cleanup.
+`python tools/prep.py`. Installing NumPy and SciPy speeds up alpha cleanup.
 The export includes WebP images and compact PNG and JPEG alternatives.
 If the exports exceed the 2 MB budget, the script retries the worlds with
 light texture softening at the same dimensions and encoder quality.
@@ -143,7 +143,7 @@ def publish_asset(source: Path, target: Path) -> None:
 
 def prepare(root: Path) -> None:
     inputs = [
-        Path("_raw") / kind / f"{number}.png"
+        Path("tools") / "raw" / kind / f"{number}.png"
         for kind in ("models", "worlds")
         for number in LOOKS
     ]
@@ -161,7 +161,7 @@ def prepare(root: Path) -> None:
         worlds.mkdir()
 
         for number in LOOKS:
-            export_model(root / "_raw/models" / f"{number}.png", looks / f"look{number}.webp")
+            export_model(root / "tools" / "raw" / "models" / f"{number}.png", looks / f"look{number}.webp")
 
         for softening_radius in WORLD_SOFTENING_RADII:
             if softening_radius:
@@ -170,7 +170,7 @@ def prepare(root: Path) -> None:
                     f"with {softening_radius:g} px of softening at desktop scale."
                 )
             for number in LOOKS:
-                source = root / "_raw/worlds" / f"{number}.png"
+                source = root / "tools" / "raw" / "worlds" / f"{number}.png"
                 export_world(source, worlds, number, softening_radius)
 
             sizes = {path: path.stat().st_size for path in staged.glob("*/*") if path.is_file()}
@@ -187,11 +187,11 @@ def prepare(root: Path) -> None:
             )
 
         for folder in ("looks", "worlds"):
-            (root / "assets" / folder).mkdir(parents=True, exist_ok=True)
+            (root / "public" / "assets" / folder).mkdir(parents=True, exist_ok=True)
         for path in sizes:
-            publish_asset(path, root / "assets" / path.relative_to(staged))
+            publish_asset(path, root / "public" / "assets" / path.relative_to(staged))
 
-    print(f"Prepared {len(sizes)} image files ({total:,} bytes) in {root / 'assets'}.")
+    print(f"Prepared {len(sizes)} image files ({total:,} bytes) in {root / 'public' / 'assets'}.")
 
 
 if __name__ == "__main__":
