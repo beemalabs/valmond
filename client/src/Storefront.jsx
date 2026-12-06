@@ -616,6 +616,10 @@ export function Storefront({ initialSite = null, preview = false }) {
                 </div>
                 <div className="look-card__caption"><span className="look-card__eyebrow">{item.gender} — {item.category}</span><h3 className="look-card__title">{item.title}</h3><span className="look-card__view">Explore <span aria-hidden="true">→</span></span></div>
               </a>
+              <button className="look-card__shop" type="button" aria-label={`Shop the look: ${item.title}`} aria-haspopup="dialog" disabled={Boolean(transition) && itemIndex !== index} onClick={() => {
+                selectLook(itemIndex);
+                openLookDrawer();
+              }}><span>Shop the look</span><span aria-hidden="true">→</span></button>
             </article>)}
             {filteredLooks.length === 0 && <p className="search-empty">No looks match this search.</p>}
           </div>

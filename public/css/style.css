@@ -1081,6 +1081,31 @@ html.has-overlay .runway * {
 .look-card__view > span { color: var(--carbon); transition: transform .3s var(--enter-ease); }
 .look-card__link:is(:hover, :focus-visible) .look-card__view > span { transform: translateX(.2rem); }
 .look-card__eyebrow { grid-column: 1 / -1; color: var(--paper-ink-muted); font-size: .61rem; letter-spacing: .16em; }
+.look-card__shop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 2.55rem;
+  margin-top: .9rem;
+  padding: .45rem .8rem;
+  border: 1px solid var(--paper-rule);
+  background: transparent;
+  color: var(--carbon);
+  font: inherit;
+  font-size: .7rem;
+  letter-spacing: .1em;
+  text-align: left;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color .2s ease, background-color .2s ease, color .2s ease;
+}
+
+.look-card__shop:not(:disabled):hover { border-color: var(--carbon); background: var(--carbon); color: var(--cream); }
+.look-card__shop:focus-visible { outline: 1px solid var(--carbon); outline-offset: 3px; }
+.look-card__shop > :last-child { font-size: 1rem; transition: transform .25s ease; }
+.look-card__shop:not(:disabled):hover > :last-child { transform: translateX(.2rem); }
+.look-card__shop:disabled { opacity: .55; cursor: not-allowed; }
 .collection-index { padding-inline-start: 1.5rem; }
 
 .house { color: var(--cream); background: var(--carbon); }
@@ -1770,7 +1795,8 @@ html:not(.js) :is(.collection-filters, .house-marquee__toggle, .shop-button, .he
   .look-card__world, .look-card__word, .look-card__figure, .look-card__view > span, .drawer-toast { transition: none; }
   .house-marquee__track, .overlay[open], .overlay[open].is-dismissing, .overlay::backdrop { animation: none; }
   .house-marquee__toggle { display: none; }
-  .filter-chip, .dialog-close, .size-chip span, .piece__add, .drawer-buy { transition-duration: 1ms; }
+  .filter-chip, .dialog-close, .size-chip span, .piece__add, .drawer-buy,
+  .look-card__shop, .look-card__shop > :last-child { transition-duration: 1ms; }
 
   @keyframes fade-in {
     from { opacity: 0; }
