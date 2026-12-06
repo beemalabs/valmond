@@ -427,7 +427,7 @@ export function Editor() {
                 <label className="field"><span>Product name</span><input name="new-product-name" maxLength={100} /></label>
                 <label className="field"><span>Price (USD)</span><input name="new-product-price" inputMode="decimal" /></label>
                 <label className="field"><span>Material or details (optional)</span><input name="new-product-material" maxLength={120} /></label>
-                <label className="field"><span>Available sizes</span><input name="new-product-sizes" maxLength={600} placeholder="XS, S, M, L, XL" required /></label>
+                <label className="field"><span>Available sizes</span><input name="new-product-sizes" maxLength={600} placeholder="XS, S, M, L, XL" /></label>
                 <label className="field"><span>Shopify product ID</span><input name="new-product-id" maxLength={45} /></label>
               </div>
               {error?.field?.startsWith("new-product") && <p className="field-error" role="alert">{error.message}</p>}
