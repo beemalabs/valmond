@@ -1,5 +1,8 @@
 import starterLooks from "../catalog.mjs";
 
+const apparelSizes = ["XS", "S", "M", "L", "XL", "XXL"];
+const footwearSizes = Array.from({ length: 11 }, (_, index) => `EU ${index + 36}`);
+
 export const starter = {
   brand: "VALMOND",
   season: "Autumn / Winter 26",
@@ -11,7 +14,17 @@ export const starter = {
   contactEmail: "clientcare@valmond.example",
   looks: starterLooks.map((look, index) => {
     const art = index + 1;
-    return { ...look, id: `look-${art}`, art, modelImage: null, worldImage: null };
+    return {
+      ...look,
+      id: `look-${art}`,
+      art,
+      modelImage: null,
+      worldImage: null,
+      pieces: look.pieces.map((piece) => ({
+        ...piece,
+        sizes: [...(piece.position === "feet" ? footwearSizes : apparelSizes)],
+      })),
+    };
   }),
 };
 

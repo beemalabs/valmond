@@ -114,6 +114,18 @@ function productMaterial(value, field) {
   return material;
 }
 
+function productSizes(value, field) {
+  const rawSizes = typeof value === "string" ? value.trim() : "";
+  const sizes = rawSizes.split(",").map((size) => size.trim());
+  if (!rawSizes || sizes.length > 24 || sizes.some((size) => !size || size.length > 24)) {
+    throw new FormError("Enter between 1 and 24 sizes, separated by commas.", field);
+  }
+  if (new Set(sizes.map((size) => size.toLowerCase())).size !== sizes.length) {
+    throw new FormError("Each size must be unique.", field);
+  }
+  return sizes;
+}
+
 function productPrice(value, field) {
   const price = typeof value === "string" ? value.trim() : "";
   if (!/^(?:0|[1-9]\d{0,7})(?:\.\d{1,2})?$/.test(price)) {
@@ -128,9 +140,11 @@ function updateProducts(look, form) {
     const materialField = `product-${index}-material`;
     const priceField = `product-${index}-price`;
     const productIdField = `product-${index}-id`;
+    const sizesField = `product-${index}-sizes`;
     piece.name = productName(form.get(nameField), nameField);
     piece.material = productMaterial(form.get(materialField), materialField);
     piece.price = productPrice(form.get(priceField), priceField);
+    piece.sizes = productSizes(form.get(sizesField), sizesField);
     const input = form.get(productIdField);
     const productId = typeof input === "string" ? input.trim() : "";
     if (!productId) {
@@ -148,11 +162,14 @@ function newProduct(form) {
   const material = productMaterial(form.get(materialField), materialField);
   const priceField = "new-product-price";
   const price = productPrice(form.get(priceField), priceField);
+  const sizesField = "new-product-sizes";
+  const sizes = productSizes(form.get(sizesField), sizesField);
   const productIdField = "new-product-id";
   return {
     name,
     material,
     price,
+    sizes,
     position: "mid",
     shopifyProductId: normalizeShopifyProductId(form.get(productIdField), productIdField),
   };

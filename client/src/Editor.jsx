@@ -20,6 +20,9 @@ const lookFields = [
   { name: "description", label: "Look description", max: 280, multiline: true },
 ];
 
+const defaultApparelSizes = ["XS", "S", "M", "L", "XL", "XXL"];
+const defaultFootwearSizes = Array.from({ length: 11 }, (_, index) => `EU ${index + 36}`);
+
 function wordColorControls(value) {
   const match = /^rgba\(\s*(\d{1,3}),\s*(\d{1,3}),\s*(\d{1,3}),\s*((?:0?\.\d+)|0|1(?:\.0+)?)\s*\)$/i.exec(value ?? "");
   if (!match) return { color: "#ffffff", opacity: 100 };
@@ -60,13 +63,21 @@ function Field({ field, value, error, required = true }) {
 }
 
 function ProductField({ piece, index, error }) {
+  const defaultSizes = piece.position === "feet" ? defaultFootwearSizes : defaultApparelSizes;
   const fields = [
     { name: `product-${index}-name`, label: "Product name", max: 100 },
     { name: `product-${index}-price`, label: "Price (USD)", type: "text" },
     { name: `product-${index}-material`, label: "Material or details (optional)", max: 120, required: false },
     { name: `product-${index}-id`, label: "Shopify product ID (optional)", max: 45, required: false },
+    { name: `product-${index}-sizes`, label: "Available sizes (comma-separated)", max: 600 },
   ];
-  const values = [piece.name, piece.price, piece.material, piece.shopifyProductId ?? ""];
+  const values = [
+    piece.name,
+    piece.price,
+    piece.material,
+    piece.shopifyProductId ?? "",
+    Array.isArray(piece.sizes) && piece.sizes.length ? piece.sizes.join(", ") : defaultSizes.join(", "),
+  ];
   return <div className="product-entry">
     <h3>{piece.name}</h3>
     <div className="field-grid">{fields.map((field, position) => {
@@ -370,11 +381,12 @@ export function Editor() {
                 ? selectedLook.pieces.map((piece, index) => <ProductField key={`${selectedLook.id}-${index}`} piece={piece} index={index} error={error} />)
                 : <p className="field-hint">This look has no product pieces yet.</p>}
               </div>
-              <h3>Add a product</h3><p className="field-hint">Product name, price, and Shopify product ID are required. Prices are in USD.</p>
+              <h3>Add a product</h3><p className="field-hint">Product name, price, sizes, and Shopify product ID are required. Enter sizes separated by commas, such as XS, S, M, L, XL or EU 36, EU 37. Prices are in USD.</p>
               <div className="field-grid">
                 <label className="field"><span>Product name</span><input name="new-product-name" maxLength={100} /></label>
                 <label className="field"><span>Price (USD)</span><input name="new-product-price" inputMode="decimal" /></label>
                 <label className="field"><span>Material or details (optional)</span><input name="new-product-material" maxLength={120} /></label>
+                <label className="field"><span>Available sizes</span><input name="new-product-sizes" maxLength={600} placeholder="XS, S, M, L, XL" required /></label>
                 <label className="field"><span>Shopify product ID</span><input name="new-product-id" maxLength={45} /></label>
               </div>
               {error?.field?.startsWith("new-product") && <p className="field-error" role="alert">{error.message}</p>}

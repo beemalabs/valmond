@@ -14,9 +14,16 @@ function lookForm(look) {
     form.set(`product-${index}-material`, piece.material);
     form.set(`product-${index}-price`, String(piece.price));
     form.set(`product-${index}-id`, piece.shopifyProductId ?? "");
+    form.set(`product-${index}-sizes`, piece.sizes?.join(", ") ?? (piece.position === "feet" ? "EU 36, EU 37" : "XS, S, M, L, XL"));
   }
   return form;
 }
+
+test("every starter product has shopper-selectable sizes", () => {
+  const products = starter.looks.flatMap((look) => look.pieces);
+  assert.ok(products.length > 0);
+  assert.ok(products.every((piece) => Array.isArray(piece.sizes) && piece.sizes.length > 0));
+});
 
 test("merchants can add empty runway looks from settings or a look panel", async () => {
   const draft = structuredClone(starter);
@@ -64,6 +71,7 @@ test("merchants can add a product with its Shopify ID to a look", async () => {
   form.set("new-product-name", "Linen jacket");
   form.set("new-product-material", "European linen");
   form.set("new-product-price", "249.50");
+  form.set("new-product-sizes", "XS, S, M, L, XL");
   form.set("new-product-id", "123456789");
 
   await editDraft(draft, look.id, form, "add-product");
@@ -72,6 +80,7 @@ test("merchants can add a product with its Shopify ID to a look", async () => {
     name: "Linen jacket",
     material: "European linen",
     price: 249.5,
+    sizes: ["XS", "S", "M", "L", "XL"],
     position: "mid",
     shopifyProductId: "gid://shopify/Product/123456789",
   }]);
@@ -86,6 +95,7 @@ test("merchants must enter a valid Shopify ID when adding a product", async () =
   form.set("new-product-name", "Linen jacket");
   form.set("new-product-material", "");
   form.set("new-product-price", "249.50");
+  form.set("new-product-sizes", "XS, S, M, L, XL");
   form.set("new-product-id", "not-a-shopify-id");
 
   await assert.rejects(
@@ -103,13 +113,35 @@ test("merchants can edit product details and Shopify IDs", async () => {
   form.set("product-0-material", "Recycled nylon");
   form.set("product-0-price", "915.25");
   form.set("product-0-id", "gid://shopify/Product/987654321");
+  form.set("product-0-sizes", "XS, S, M, L");
 
   await editDraft(draft, look.id, form, "save");
 
   assert.equal(look.pieces[0].name, "Reworked bomber");
   assert.equal(look.pieces[0].material, "Recycled nylon");
   assert.equal(look.pieces[0].price, 915.25);
+  assert.deepEqual(look.pieces[0].sizes, ["XS", "S", "M", "L"]);
   assert.equal(look.pieces[0].shopifyProductId, "gid://shopify/Product/987654321");
+});
+
+test("product sizes must be present, unique, and within the supported limit", async () => {
+  const invalidSizeLists = [
+    "",
+    "XS, S, xs",
+    "S".repeat(25),
+    Array.from({ length: 25 }, (_, index) => `Size ${index + 1}`).join(", "),
+  ];
+
+  for (const sizes of invalidSizeLists) {
+    const draft = structuredClone(starter);
+    const look = draft.looks[0];
+    const form = lookForm(look);
+    form.set("product-0-sizes", sizes);
+    await assert.rejects(
+      editDraft(draft, look.id, form, "save"),
+      (error) => error instanceof FormError && error.field === "product-0-sizes",
+    );
+  }
 });
 
 test("merchants can change runway word color and blend level", async () => {
