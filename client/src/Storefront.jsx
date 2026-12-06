@@ -613,7 +613,7 @@ export function Storefront({ initialSite = null, preview = false }) {
       {(drawerMode === "look" || bag.length > 0 || drawerNotice) && <footer className="drawer__footer"><p className={`drawer-toast${drawerNotice ? " is-visible" : ""}`} role="status">{drawerNotice}</p>
         {(drawerMode === "look" || bag.length > 0) && <div className="drawer-total"><span className="editorial-label">{drawerMode === "bag" ? "Bag total" : "Full look"}</span><span className="drawer-total__price">{money(drawerMode === "bag" ? bag.reduce((sum, piece) => sum + piece.price, 0) : look.pieces.reduce((sum, piece) => sum + piece.price, 0))}</span></div>}
         {drawerMode === "look" && <button id="add-full-look" className="drawer-buy" type="button" disabled={!look.pieces.length} onClick={addLookToBag}><span>Add the full look</span><span aria-hidden="true">→</span></button>}
-        {drawerMode === "bag" && bag.length > 0 && <button className="drawer-buy" type="button" onClick={startCheckout}><span>Checkout</span><span aria-hidden="true">→</span></button>}
+        {drawerMode === "bag" && bag.length > 0 && <button className="drawer-buy drawer-buy--center" type="button" onClick={startCheckout}><span>Checkout</span><span aria-hidden="true">→</span></button>}
       </footer>}
     </dialog>
 
