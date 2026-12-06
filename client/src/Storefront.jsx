@@ -535,7 +535,7 @@ export function Storefront({ initialSite = null, preview = false }) {
               {renderCopyLines(outgoingLook, "is-leaving", `copy-${transition.from}`)}
               {renderCopyLines(look, "is-entering", `copy-${transition.to}-${transition.id}`)}
             </> : renderCopyLines(look, intro ? "is-entering" : "", `copy-${index}`)}
-            {look.pieces.length > 0 && <button className="shop-button" type="button" onClick={openLookDrawer}><span>Shop the look</span><span aria-hidden="true">→</span></button>}
+            <button className="shop-button" type="button" onClick={openLookDrawer}><span>Shop the look</span><span aria-hidden="true">→</span></button>
           </div>
           <div className="runway-controls" role="group" aria-label="Runway controls">
             <div className={`runway-counter${transition ? " is-rolling" : ""}`} aria-hidden="true"><span className="runway-counter__window"><span className="runway-counter__digits">{String(counterIndex + 1).padStart(2, "0")}</span></span><span className="runway-counter__total">/ {String(looks.length).padStart(2, "0")}</span></div>
@@ -642,25 +642,27 @@ export function Storefront({ initialSite = null, preview = false }) {
       <div className="drawer__body">
         {drawerMode === "look" ? <>
           <div className="drawer__look"><div className="drawer__hero" aria-hidden="true"><img className="drawer__world" src={worldSource(look, false, "jpg")} width="960" height="540" alt="" loading="lazy" /><img className="drawer__model" src={modelSource(look, "png")} alt="" loading="lazy" /></div>
-            <ul className="piece-list" aria-label="Products in this look">{look.pieces.map((piece, pieceIndex) => {
-              const bagItemIndex = bag.findIndex((item) => item.lookId === look.id && item.name === piece.name);
-              return <li className="piece" key={`${piece.name}-${pieceIndex}`}>
-                <span className="piece__photo" data-position={piece.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(look, "png")}")` }} />
-                <div><h3 className="piece__title">{piece.name}</h3><p className="piece__detail">{piece.material}</p></div>
-                <div className="piece__purchase"><span className="piece__price">{money(piece.price)}</span>
-                  <button className="piece__add" type="button" aria-label={bagItemIndex < 0 ? `Add ${piece.name} to bag` : `Remove ${piece.name} from bag`} onClick={() => bagItemIndex < 0 ? addPieceToBag(piece) : removeBagItem(bagItemIndex)}>{bagItemIndex < 0 ? "Add" : "Remove"}</button>
-                </div>
-              </li>;
-            })}</ul>
+            {look.pieces.length > 0
+              ? <ul className="piece-list" aria-label="Products in this look">{look.pieces.map((piece, pieceIndex) => {
+                const bagItemIndex = bag.findIndex((item) => item.lookId === look.id && item.name === piece.name);
+                return <li className="piece" key={`${piece.name}-${pieceIndex}`}>
+                  <span className="piece__photo" data-position={piece.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(look, "png")}")` }} />
+                  <div><h3 className="piece__title">{piece.name}</h3><p className="piece__detail">{piece.material}</p></div>
+                  <div className="piece__purchase"><span className="piece__price">{money(piece.price)}</span>
+                    <button className="piece__add" type="button" aria-label={bagItemIndex < 0 ? `Add ${piece.name} to bag` : `Remove ${piece.name} from bag`} onClick={() => bagItemIndex < 0 ? addPieceToBag(piece) : removeBagItem(bagItemIndex)}>{bagItemIndex < 0 ? "Add" : "Remove"}</button>
+                  </div>
+                </li>;
+              })}</ul>
+              : <p className="bag-empty" role="status">There are no products in this look yet.</p>}
           </div>
           {bag.length > 0 && <div className="drawer__bag"><p className="bag-empty">{bag.length} product{bag.length === 1 ? "" : "s"} in your bag.</p>{bagProducts}</div>}
         </> : bag.length > 0
           ? <div className="drawer__bag"><p className="bag-empty">{bag.length} product{bag.length === 1 ? "" : "s"} in your bag.</p>{bagProducts}</div>
           : <p className="bag-empty" role="status">No products in the bag yet.</p>}
       </div>
-      {(drawerMode === "look" || bag.length > 0 || drawerNotice) && <footer className="drawer__footer"><p className={`drawer-toast${drawerNotice ? " is-visible" : ""}`} role="status">{drawerNotice}</p>
-        {(drawerMode === "look" || bag.length > 0) && <div className="drawer-total"><span className="editorial-label">{drawerMode === "bag" ? "Bag total" : "Full look"}</span><span className="drawer-total__price">{money(drawerMode === "bag" ? bag.reduce((sum, piece) => sum + piece.price, 0) : look.pieces.reduce((sum, piece) => sum + piece.price, 0))}</span></div>}
-        {drawerMode === "look" && <button id="add-full-look" className="drawer-buy" type="button" disabled={!look.pieces.length} onClick={addLookToBag}><span>Add the full look</span><span aria-hidden="true">→</span></button>}
+      {((drawerMode === "look" && look.pieces.length > 0) || (drawerMode === "bag" && bag.length > 0) || drawerNotice) && <footer className="drawer__footer"><p className={`drawer-toast${drawerNotice ? " is-visible" : ""}`} role="status">{drawerNotice}</p>
+        {((drawerMode === "look" && look.pieces.length > 0) || (drawerMode === "bag" && bag.length > 0)) && <div className="drawer-total"><span className="editorial-label">{drawerMode === "bag" ? "Bag total" : "Full look"}</span><span className="drawer-total__price">{money(drawerMode === "bag" ? bag.reduce((sum, piece) => sum + piece.price, 0) : look.pieces.reduce((sum, piece) => sum + piece.price, 0))}</span></div>}
+        {drawerMode === "look" && look.pieces.length > 0 && <button id="add-full-look" className="drawer-buy" type="button" onClick={addLookToBag}><span>Add the full look</span><span aria-hidden="true">→</span></button>}
         {drawerMode === "bag" && bag.length > 0 && <button className="drawer-buy drawer-buy--center" type="button" onClick={startCheckout}><span className="drawer-buy__label">Checkout</span></button>}
       </footer>}
     </dialog>
