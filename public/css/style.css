@@ -286,6 +286,11 @@ button { font: inherit; }
   --model-y: 0px;
 }
 
+html.has-overlay .runway,
+html.has-overlay .runway * {
+  animation-play-state: paused !important;
+}
+
 .runway__worlds,
 .runway__shade,
 .runway__words,

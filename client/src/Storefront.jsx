@@ -130,8 +130,13 @@ export function Storefront({ initialSite = null, preview = false }) {
       return undefined;
     }
 
-    autoplayStart.current = performance.now();
+    autoplayStart.current = performance.now() - progress * 7000;
     const timer = window.setInterval(() => {
+      if (activeDialog) {
+        autoplayStart.current = performance.now() - progress * 7000;
+        return;
+      }
+
       if (!runwayInView || document.hidden || transitionRef.current) {
         autoplayStart.current = performance.now();
         setProgress(0);
@@ -144,7 +149,7 @@ export function Storefront({ initialSite = null, preview = false }) {
     }, 80);
 
     return () => window.clearInterval(timer);
-  }, [index, looks.length, playing, preview, runwayInView, selectLook]);
+  }, [activeDialog, index, looks.length, playing, preview, runwayInView, selectLook]);
 
   React.useEffect(() => {
     const runway = runwayRef.current;
