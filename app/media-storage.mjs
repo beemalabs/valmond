@@ -16,15 +16,19 @@ export function createS3MediaStorage({
   bucket,
   accessKeyId,
   secretAccessKey,
-  region = "auto",
 }, client = null) {
   if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) {
     throw new Error("Set R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID, and R2_SECRET_ACCESS_KEY.");
   }
 
+  const endpointUrl = new URL(endpoint);
+  if (endpointUrl.pathname !== "/" || endpointUrl.search || endpointUrl.hash) {
+    throw new Error("R2_ENDPOINT must be the bucket's Cloudflare R2 endpoint without a path.");
+  }
+
   const s3 = client ?? new S3Client({
-    endpoint,
-    region,
+    endpoint: endpointUrl.origin,
+    region: "auto",
     forcePathStyle: true,
     credentials: { accessKeyId, secretAccessKey },
     // R2 rejects the SDK's optional checksum on single-part object uploads.

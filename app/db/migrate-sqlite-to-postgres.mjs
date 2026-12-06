@@ -35,7 +35,6 @@ try {
     bucket: process.env.R2_BUCKET,
     accessKeyId: process.env.R2_ACCESS_KEY_ID,
     secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
-    region: process.env.R2_REGION || "auto",
   });
   const sites = source.prepare("SELECT * FROM sites ORDER BY slug").all();
   const sessions = source.prepare("SELECT * FROM sessions").all();

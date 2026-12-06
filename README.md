@@ -53,7 +53,6 @@ Create a PostgreSQL database and a private R2 bucket. Add the following server-s
 | `R2_ENDPOINT` | R2 S3 API endpoint, such as `https://<account-id>.r2.cloudflarestorage.com`. |
 | `R2_BUCKET` | Private bucket name. |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Server-side R2 credentials with access only to this bucket. |
-| `R2_REGION` | Optional R2 region; defaults to `auto`. |
 | `PG_POOL_MAX` | Optional maximum PostgreSQL connections per app instance; defaults to `10`. |
 | `VALMOND_DATA_DIR` | Local SQLite directory only. Defaults to `.valmond-data` in the repo. |
 | `VALMOND_EDITOR_EMAIL`, `VALMOND_EDITOR_PASSWORD` | First-run credentials for `/editor`. The database keeps the password hash. |

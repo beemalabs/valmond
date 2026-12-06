@@ -19,7 +19,6 @@ const mediaStorage = hasR2Settings
     bucket: process.env.R2_BUCKET,
     accessKeyId: process.env.R2_ACCESS_KEY_ID,
     secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
-    region: process.env.R2_REGION || "auto",
   })
   : createLocalMediaStorage();
 const publicOrigin = readPublicOrigin(process.env.VALMOND_PUBLIC_ORIGIN);

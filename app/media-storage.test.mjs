@@ -43,8 +43,10 @@ test("S3 media storage uploads, reads, and deletes private objects by stable key
 
 test("R2 uploads omit the SDK's optional request checksum", async (context) => {
   let uploadHeaders;
+  let uploadPath;
   const server = createServer((req, res) => {
     uploadHeaders = req.headers;
+    uploadPath = req.url;
     req.resume();
     req.on("end", () => {
       res.writeHead(200);
@@ -55,16 +57,19 @@ test("R2 uploads omit the SDK's optional request checksum", async (context) => {
   context.after(() => new Promise((resolve) => server.close(resolve)));
 
   const media = createS3MediaStorage({
-    endpoint: `http://127.0.0.1:${server.address().port}`,
+    endpoint: `http://127.0.0.1:${server.address().port}/`,
     bucket: "valmond-media",
     accessKeyId: "test-key",
     secretAccessKey: "test-secret",
+    region: "us",
   });
 
   await media.put({ id: "image-id", type: "image/png", bytes: Buffer.from([1, 2, 3]) });
 
   assert.equal(uploadHeaders["x-amz-checksum-crc32"], undefined);
   assert.equal(uploadHeaders["x-amz-sdk-checksum-algorithm"], undefined);
+  assert.match(uploadHeaders.authorization, /\/auto\/s3\/aws4_request/);
+  assert.match(uploadPath, /^\/valmond-media\/media\/image-id\?/);
 });
 
 test("S3 media storage requires complete credentials", () => {
