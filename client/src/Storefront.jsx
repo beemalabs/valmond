@@ -72,13 +72,13 @@ export function Storefront({ initialSite = null, preview = false }) {
 
   React.useEffect(() => {
     if (!drawerNotice) return undefined;
-    const timer = window.setTimeout(() => setDrawerNotice(""), 5000);
+    const timer = window.setTimeout(() => setDrawerNotice(""), 2000);
     return () => window.clearTimeout(timer);
   }, [drawerNotice]);
 
   React.useEffect(() => {
     if (!newsletterMessage) return undefined;
-    const timer = window.setTimeout(() => setNewsletterMessage(""), 5000);
+    const timer = window.setTimeout(() => setNewsletterMessage(""), 2000);
     return () => window.clearTimeout(timer);
   }, [newsletterMessage]);
 
