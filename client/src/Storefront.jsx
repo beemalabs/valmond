@@ -109,7 +109,8 @@ export function Storefront({ initialSite = null, preview = false }) {
   const [selectedSizes, setSelectedSizes] = React.useState({});
   const [productQuantities, setProductQuantities] = React.useState({});
   const [lookQuantities, setLookQuantities] = React.useState({});
-  const [sceneIndexes, setSceneIndexes] = React.useState({});
+  const [collectionSceneIndexes, setCollectionSceneIndexes] = React.useState({});
+  const [drawerSceneIndexes, setDrawerSceneIndexes] = React.useState({});
   const [hoveredSceneLookId, setHoveredSceneLookId] = React.useState(null);
   const [drawerNotice, setDrawerNotice] = React.useState("");
   const [newsletterMessage, setNewsletterMessage] = React.useState("");
@@ -173,7 +174,7 @@ export function Storefront({ initialSite = null, preview = false }) {
     const sceneCount = lookScenes(activeLook).length;
     if (sceneCount <= 1) return undefined;
     const timer = window.setInterval(() => {
-      setSceneIndexes((current) => ({
+      setCollectionSceneIndexes((current) => ({
         ...current,
         [activeLook.id]: (Math.min(current[activeLook.id] ?? 0, sceneCount - 1) + 1) % sceneCount,
       }));
@@ -181,18 +182,20 @@ export function Storefront({ initialSite = null, preview = false }) {
     return () => window.clearInterval(timer);
   }, [hoveredSceneLookId, looks, reducedMotion]);
   const look = looks[index] ?? looks[0];
-  const sceneIndexFor = (item) => item
-    ? Math.min(sceneIndexes[item.id] ?? 0, lookScenes(item).length - 1)
+  const sceneIndexFor = (indexes, item) => item
+    ? Math.min(indexes[item.id] ?? 0, lookScenes(item).length - 1)
     : 0;
-  const changeScene = (item, direction) => {
+  const collectionSceneIndexFor = (item) => sceneIndexFor(collectionSceneIndexes, item);
+  const drawerSceneIndexFor = (item) => sceneIndexFor(drawerSceneIndexes, item);
+  const changeDrawerScene = (item, direction) => {
     const sceneCount = lookScenes(item).length;
     if (sceneCount <= 1) return;
-    setSceneIndexes((current) => ({
+    setDrawerSceneIndexes((current) => ({
       ...current,
       [item.id]: (Math.min(current[item.id] ?? 0, sceneCount - 1) + direction + sceneCount) % sceneCount,
     }));
   };
-  const drawerSceneIndex = sceneIndexFor(look);
+  const drawerSceneIndex = drawerSceneIndexFor(look);
   const drawerSceneCount = look ? lookScenes(look).length : 0;
   const bagQuantity = bag.reduce((total, piece) => total + (piece.quantity ?? 1), 0);
   const selectLook = React.useCallback((position, direction = position > index ? 1 : -1) => {
@@ -508,8 +511,8 @@ export function Storefront({ initialSite = null, preview = false }) {
   const outgoingLook = transition ? looks[transition.from] : null;
   const renderWorld = (item, className, key) => <div className={className} key={key}>
     <picture className="world__media">
-      <source srcSet={worldSource(item, true, "webp", sceneIndexFor(item))} media="(max-width: 860px)" />
-      <img src={worldSource(item, false, "webp", sceneIndexFor(item))} width="2400" height="1350" alt="" fetchPriority="high" />
+      <source srcSet={worldSource(item, true)} media="(max-width: 860px)" />
+      <img src={worldSource(item)} width="2400" height="1350" alt="" fetchPriority="high" />
     </picture>
   </div>;
   const renderWord = (item, className, key) => <div className={`runway-word${className ? ` ${className}` : ""}`} key={key}>
@@ -526,7 +529,7 @@ export function Storefront({ initialSite = null, preview = false }) {
       "--model-delay": "180ms",
     } : undefined}
   >
-    <img className="model-photo" src={modelSource(item, "webp", sceneIndexFor(item))} width="530" height="1500" alt="" fetchPriority="high" />
+    <img className="model-photo" src={modelSource(item)} width="530" height="1500" alt="" fetchPriority="high" />
   </div>;
   const renderCopyLines = (item, className, key) => <div
     className={`runway-copy__lines${className ? ` ${className}` : ""}`}
@@ -553,7 +556,7 @@ export function Storefront({ initialSite = null, preview = false }) {
     quantity,
     productKey: sizeSelectionKey(look.id, pieceIndex),
     art: look.art,
-    modelImage: lookScenes(look)[sceneIndexFor(look)]?.modelImage ?? null,
+    modelImage: lookScenes(look)[drawerSceneIndexFor(look)]?.modelImage ?? null,
     lookTitle: look.title,
     lookId: look.id,
   });
@@ -715,9 +718,9 @@ export function Storefront({ initialSite = null, preview = false }) {
             }}>
               <a className="look-card__link" href="#runway" onClick={() => { selectLook(itemIndex); document.querySelector("#runway")?.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth" }); }}>
                 <div className="look-card__scene" aria-hidden="true">
-                  <img className="look-card__world" src={worldSource(item, true, "webp", sceneIndexFor(item))} width="1280" height="720" alt="" loading="lazy" decoding="async" />
+                  <img className="look-card__world" src={worldSource(item, true, "webp", collectionSceneIndexFor(item))} width="1280" height="720" alt="" loading="lazy" decoding="async" />
                   <span className="look-card__word">{item.word}</span>
-                  <div className="look-card__figure"><img className="look-card__model" src={modelSource(item, "webp", sceneIndexFor(item))} alt="" loading="lazy" decoding="async" /></div>
+                  <div className="look-card__figure"><img className="look-card__model" src={modelSource(item, "webp", collectionSceneIndexFor(item))} alt="" loading="lazy" decoding="async" /></div>
                   <span className="look-card__number">{String(itemIndex + 1).padStart(2, "0")}</span>
                 </div>
                 <div className="look-card__caption"><span className="look-card__eyebrow">{item.gender} — {item.category}</span><h3 className="look-card__title">{item.title}</h3><span className="look-card__view">Explore <span aria-hidden="true">→</span></span></div>
@@ -783,9 +786,9 @@ export function Storefront({ initialSite = null, preview = false }) {
         {drawerMode === "look" ? <>
           <div className="drawer__look"><div className="drawer__hero" aria-hidden="true"><img className="drawer__world" src={worldSource(look, false, "jpg", drawerSceneIndex)} width="960" height="540" alt="" loading="lazy" /><img className="drawer__model" src={modelSource(look, "png", drawerSceneIndex)} alt="" loading="lazy" /></div>
             {drawerSceneCount > 1 && <div className="scene-switcher" role="group" aria-label={`${look.title} image scenes`}>
-              <button type="button" className="scene-switcher__button" aria-label="Previous scene" onClick={() => changeScene(look, -1)}><Icon><path d="M19 12H5m6 6-6-6 6-6" /></Icon></button>
+              <button type="button" className="scene-switcher__button" aria-label="Previous scene" onClick={() => changeDrawerScene(look, -1)}><Icon><path d="M19 12H5m6 6-6-6 6-6" /></Icon></button>
               <span>Scene {drawerSceneIndex + 1} of {drawerSceneCount}</span>
-              <button type="button" className="scene-switcher__button" aria-label="Next scene" onClick={() => changeScene(look, 1)}><Icon><path d="M5 12h14m-6-6 6 6-6 6" /></Icon></button>
+              <button type="button" className="scene-switcher__button" aria-label="Next scene" onClick={() => changeDrawerScene(look, 1)}><Icon><path d="M5 12h14m-6-6 6 6-6 6" /></Icon></button>
             </div>}
             {look.pieces.length > 0
               ? <ul className="piece-list" aria-label="Products in this look">{look.pieces.map((piece, pieceIndex) => {
