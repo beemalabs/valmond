@@ -2,7 +2,7 @@
   "name": "valmond",
   "version": "1.0.0",
   "private": true,
-  "description": "Run the storefront and merchant editor in one Node.js 24+ process. Install Node.js, then run `npm start`.",
+  "description": "React storefront and merchant editor backed by Node.js and SQLite.",
   "homepage": "https://github.com/beemalabs/valmond#readme",
   "bugs": {
     "url": "https://github.com/beemalabs/valmond/issues"
@@ -16,8 +16,17 @@
   "type": "commonjs",
   "scripts": {
     "start": "node app/server.mjs",
+    "dev": "vite --config client/vite.config.mjs",
+    "build": "vite build --config client/vite.config.mjs",
     "merchant:add": "node app/server.mjs add-merchant",
     "test": "node --test"
+  },
+  "dependencies": {
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1"
+  },
+  "devDependencies": {
+    "vite": "^6.3.5"
   },
   "engines": {
     "node": ">=24"

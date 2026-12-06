@@ -6,6 +6,7 @@ import { hashPassword, openStore } from "./db/store.mjs";
 
 const root = new URL("../", import.meta.url);
 const publicRoot = new URL("../public/", import.meta.url);
+const clientRoot = new URL("../client/dist/", import.meta.url);
 const dataDir = process.env.VALMOND_DATA_DIR || fileURLToPath(new URL(".valmond-data/", root));
 const store = openStore(dataDir);
 const publicOrigin = readPublicOrigin(process.env.VALMOND_PUBLIC_ORIGIN);
@@ -39,7 +40,7 @@ if (process.argv[2] === "add-merchant") {
 
   const server = createServer(
     { requestTimeout: 60000, headersTimeout: 15000 },
-    createRequestHandler({ publicRoot, store, publicOrigin }),
+    createRequestHandler({ publicRoot, clientRoot, store, publicOrigin }),
   );
   const host = process.env.VALMOND_HOST || "127.0.0.1";
   const port = Number(process.env.PORT || 3000);

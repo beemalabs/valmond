@@ -75,6 +75,7 @@ export function openStore(directory) {
   `);
 
   return {
+    close: () => db.close(),
     site: (slug) => findSite.get(slug),
     published: (slug) => findPublic.get(slug)?.published,
     merchant: (email) => findMerchant.get(email),
