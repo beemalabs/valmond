@@ -1082,9 +1082,10 @@ html.has-overlay .runway * {
 .look-card__link:is(:hover, :focus-visible) .look-card__view > span { transform: translateX(.2rem); }
 .look-card__eyebrow { grid-column: 1 / -1; color: var(--paper-ink-muted); font-size: .61rem; letter-spacing: .16em; }
 .look-card__shop {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   width: 100%;
   min-height: 2.55rem;
   margin-top: .9rem;
@@ -1103,8 +1104,8 @@ html.has-overlay .runway * {
 
 .look-card__shop:not(:disabled):hover { border-color: var(--carbon); background: var(--carbon); color: var(--cream); }
 .look-card__shop:focus-visible { outline: 1px solid var(--carbon); outline-offset: 3px; }
-.look-card__shop > :last-child { font-size: 1rem; transition: transform .25s ease; }
-.look-card__shop:not(:disabled):hover > :last-child { transform: translateX(.2rem); }
+.look-card__shop > :last-child { position: absolute; top: 50%; right: .8rem; transform: translateY(-50%); font-size: 1rem; transition: transform .25s ease; }
+.look-card__shop:not(:disabled):hover > :last-child { transform: translate(.2rem, -50%); }
 .look-card__shop:disabled { opacity: .55; cursor: not-allowed; }
 .collection-index { padding-inline-start: 1.5rem; }
 
