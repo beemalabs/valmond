@@ -905,7 +905,7 @@ html.has-overlay .runway * {
   gap: clamp(2.45rem, 4.5vw, 5.35rem) clamp(1rem, 2.15vw, 2rem);
 }
 
-.look-card { position: relative; min-width: 0; }
+.look-card { min-width: 0; }
 .look-card[hidden] { display: none; }
 
 .collection-pagination {
@@ -1045,37 +1045,6 @@ html.has-overlay .runway * {
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
-
-.look-card__scene-controls {
-  position: absolute;
-  z-index: 5;
-  top: .75rem;
-  right: .75rem;
-  display: flex;
-  align-items: center;
-  gap: .35rem;
-  padding: .2rem .3rem;
-  background: rgba(25, 22, 18, .86);
-  color: var(--cream);
-  font-size: .65rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.look-card__scene-control {
-  display: grid;
-  width: 2.2rem;
-  min-height: 2.2rem;
-  place-items: center;
-  padding: 0;
-  border: 1px solid rgba(255, 255, 255, .35);
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-
-.look-card__scene-control .icon { width: .9rem; height: .9rem; }
-.look-card__scene-control:hover { background: rgba(255, 255, 255, .16); }
-.look-card__scene-control:focus-visible { outline: 1px solid var(--cream); outline-offset: 2px; }
 
 .look-card__link:is(:hover, :focus-visible) .look-card__world { transform: scale(1.11); }
 .look-card__link:is(:hover, :focus-visible) .look-card__figure { transform: translate(-50%, -1.65%); }
