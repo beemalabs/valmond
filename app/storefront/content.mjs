@@ -30,10 +30,18 @@ export const starter = {
 
 export const publicPath = (slug) => slug === "valmond" ? "/" : `/s/${slug}`;
 
-export function modelSource(look, format = "webp") {
-  return look.modelImage ? `/media/${look.modelImage}` : `/assets/looks/look${look.art}.${format}`;
+export function modelSource(look, format = "webp", sceneIndex = 0) {
+  const scene = Array.isArray(look.scenes) && look.scenes.length
+    ? look.scenes[sceneIndex]
+    : look;
+  return scene?.modelImage ? `/media/${scene.modelImage}` : `/assets/looks/look${look.art}.${format}`;
 }
 
-export function worldSource(look, small = false) {
-  return look.worldImage ? `/media/${look.worldImage}` : `/assets/worlds/world${look.art}${small ? "-sm" : ""}.webp`;
+export function worldSource(look, small = false, format = "webp", sceneIndex = 0) {
+  const scene = Array.isArray(look.scenes) && look.scenes.length
+    ? look.scenes[sceneIndex]
+    : look;
+  return scene?.worldImage
+    ? `/media/${scene.worldImage}`
+    : `/assets/worlds/world${look.art}${small ? "-sm" : ""}.${format}`;
 }

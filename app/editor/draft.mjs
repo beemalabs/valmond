@@ -27,10 +27,15 @@ export const imageFields = [
 ];
 
 export const imageLimit = 6 * 1024 * 1024;
+export const maxLookScenes = 5;
 const addLookIntent = "add-look";
 const deleteLookIntent = "delete-look";
 const addProductIntent = "add-product";
 const deleteProductIntent = "delete-product";
+const addSceneIntent = "add-scene";
+const deleteSceneIntent = "delete-scene";
+const earlierSceneIntent = "earlier-scene";
+const laterSceneIntent = "later-scene";
 
 export function selectPanel(draft, selected) {
   if (selected === "settings" || draft.looks.some((look) => look.id === selected)) return selected;
@@ -79,19 +84,80 @@ function imageType(bytes) {
   return null;
 }
 
-async function updateImage(look, field, form) {
-  const file = form.get(field.name);
+function lookScenes(look) {
+  if (Array.isArray(look.scenes) && look.scenes.length) {
+    return look.scenes.map(({ modelImage = null, worldImage = null }) => ({ modelImage, worldImage }));
+  }
+  return [{ modelImage: look.modelImage ?? null, worldImage: look.worldImage ?? null }];
+}
+
+async function updateSceneImage(scene, field, index, form) {
+  const fieldName = `scene-${index}-${field.name}`;
+  const submittedFile = form.get(fieldName);
+  const legacyFile = index === 0 ? form.get(field.name) : null;
+  const file = submittedFile instanceof File ? submittedFile : legacyFile;
   if (file instanceof File && file.size) {
-    if (file.size > imageLimit) throw new FormError("Choose an image smaller than 6 MB.", field.name);
+    if (file.size > imageLimit) throw new FormError("Choose an image smaller than 6 MB.", fieldName);
     const bytes = Buffer.from(await file.arrayBuffer());
     const type = imageType(bytes);
-    if (!type) throw new FormError("Choose a JPEG, PNG, or WebP image.", field.name);
+    if (!type) throw new FormError("Choose a JPEG, PNG, or WebP image.", fieldName);
     const id = randomUUID();
-    look[field.name] = id;
+    scene[field.name] = id;
     return { id, type, bytes };
   }
-  if (form.get(`reset-${field.name}`) === "yes") look[field.name] = null;
+  if (form.get(`reset-${fieldName}`) === "yes"
+    || (index === 0 && form.get(`reset-${field.name}`) === "yes")) {
+    scene[field.name] = null;
+  }
   return null;
+}
+
+function sceneActionIndex(form, scenes) {
+  const rawIndex = form.get("scene-index");
+  if (typeof rawIndex !== "string" || !/^(?:0|[1-9]\d*)$/.test(rawIndex)) {
+    throw new FormError("Select an image scene.");
+  }
+  const index = Number(rawIndex);
+  if (!Number.isSafeInteger(index) || index >= scenes.length) {
+    throw new FormError("Select an image scene.");
+  }
+  return index;
+}
+
+async function updateScenes(look, form, intent) {
+  const scenes = lookScenes(look);
+  const submittedCount = form.get("scene-count");
+  const count = submittedCount === null ? scenes.length : Number(submittedCount);
+  if (!Number.isInteger(count) || count < 1 || count > maxLookScenes || count !== scenes.length) {
+    throw new FormError("Reload the editor and try changing the image scenes again.", "scene-count");
+  }
+
+  const images = [];
+  for (const [index, scene] of scenes.entries()) {
+    for (const field of imageFields) {
+      const image = await updateSceneImage(scene, field, index, form);
+      if (image) images.push(image);
+    }
+  }
+
+  if (intent === addSceneIntent) {
+    if (scenes.length >= maxLookScenes) throw new FormError(`A look can have up to ${maxLookScenes} image scenes.`);
+    scenes.push({ modelImage: null, worldImage: null });
+  } else if (intent === deleteSceneIntent) {
+    if (scenes.length <= 1) throw new FormError("At least one image scene must remain.");
+    scenes.splice(sceneActionIndex(form, scenes), 1);
+  } else if (intent === earlierSceneIntent || intent === laterSceneIntent) {
+    const index = sceneActionIndex(form, scenes);
+    const target = intent === earlierSceneIntent ? index - 1 : index + 1;
+    if (target >= 0 && target < scenes.length) {
+      [scenes[index], scenes[target]] = [scenes[target], scenes[index]];
+    }
+  }
+
+  look.scenes = scenes;
+  look.modelImage = scenes[0].modelImage;
+  look.worldImage = scenes[0].worldImage;
+  return images;
 }
 
 function normalizeShopifyProductId(value, field) {
@@ -202,6 +268,7 @@ function addLook(draft) {
     description: "Add a description for this look.",
     modelImage: null,
     worldImage: null,
+    scenes: [{ modelImage: null, worldImage: null }],
     pieces: [],
   });
 }
@@ -223,7 +290,9 @@ export async function editDraft(draft, panel, form, intent) {
   }
 
   if (panel === "settings") {
-    if (intent === addProductIntent) throw new FormError("Select a runway look to add a product.");
+    if ([addProductIntent, addSceneIntent, deleteSceneIntent, earlierSceneIntent, laterSceneIntent].includes(intent)) {
+      throw new FormError("Select a runway look to update its products or images.");
+    }
     updateText(draft, storefrontFields, form);
     if (intent === addLookIntent) addLook(draft);
     return [];
@@ -235,11 +304,7 @@ export async function editDraft(draft, panel, form, intent) {
   updateWordColor(look, form);
   updateProducts(look, form);
   const product = intent === addProductIntent ? newProduct(form) : null;
-  const images = [];
-  for (const field of imageFields) {
-    const image = await updateImage(look, field, form);
-    if (image) images.push(image);
-  }
+  const images = await updateScenes(look, form, intent);
   if (intent === "earlier" && index > 0) {
     [draft.looks[index - 1], draft.looks[index]] = [look, draft.looks[index - 1]];
   }

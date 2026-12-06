@@ -1,5 +1,5 @@
 import React from "react";
-import { api, modelSource, worldSource } from "./api.js";
+import { api, lookScenes, modelSource, worldSource } from "./api.js";
 
 const settingsFields = [
   { name: "brand", label: "Store name", max: 45 },
@@ -10,6 +10,11 @@ const settingsFields = [
   { name: "houseDescription", label: "About the house", max: 500, multiline: true },
   { name: "houseClosing", label: "About the house, second paragraph", max: 500, multiline: true },
   { name: "contactEmail", label: "Contact email", max: 254, type: "email" },
+];
+const maxLookScenes = 5;
+const sceneImageFields = [
+  { name: "modelImage", label: "Model image", hint: "Use a cutout with a transparent background." },
+  { name: "worldImage", label: "Backdrop", hint: "" },
 ];
 
 const lookFields = [
@@ -97,18 +102,24 @@ function ProductField({ piece, index, error }) {
 function Artwork({
   look,
   showWord = false,
+  sceneIndex = 0,
   modelPreview,
   worldPreview,
   wordColor,
   resetModel = false,
   resetWorld = false,
 }) {
-  const modelLook = resetModel ? { ...look, modelImage: null } : look;
-  const worldLook = resetWorld ? { ...look, worldImage: null } : look;
+  const scenes = lookScenes(look);
+  const modelLook = resetModel
+    ? { ...look, scenes: scenes.map((item, index) => index === sceneIndex ? { ...item, modelImage: null } : item) }
+    : look;
+  const worldLook = resetWorld
+    ? { ...look, scenes: scenes.map((item, index) => index === sceneIndex ? { ...item, worldImage: null } : item) }
+    : look;
   return <span className={showWord ? "look-art look-art--large" : "look-thumb"} aria-hidden="true">
-    <img className="art-world" src={worldPreview ?? worldSource(worldLook, true)} alt="" />
+    <img className="art-world" src={worldPreview ?? worldSource(worldLook, true, "webp", sceneIndex)} alt="" />
     {showWord && <span className="art-word" style={{ "--art-word": wordColor ?? look.word_c }}>{look.word}</span>}
-    <img className="art-model" src={modelPreview ?? modelSource(modelLook)} alt="" />
+    <img className="art-model" src={modelPreview ?? modelSource(modelLook, "webp", sceneIndex)} alt="" />
   </span>;
 }
 
@@ -164,12 +175,13 @@ export function Editor() {
   const [imageFiles, setImageFiles] = React.useState({});
   const [imagePreviews, setImagePreviews] = React.useState({});
   const [resetImages, setResetImages] = React.useState({});
+  const [scenePreviewIndex, setScenePreviewIndex] = React.useState(0);
   const [wordColorEdit, setWordColorEdit] = React.useState(null);
 
   React.useEffect(() => {
     const stylesheet = document.createElement("link");
     stylesheet.rel = "stylesheet";
-    stylesheet.href = "/css/editor.css";
+    stylesheet.href = "/css/editor.css?v=look-scenes-1";
     stylesheet.dataset.editorStyles = "true";
     document.head.append(stylesheet);
     document.title = "Storefront editor | Valmond";
@@ -192,6 +204,7 @@ export function Editor() {
   React.useEffect(() => {
     setImageFiles({});
     setResetImages({});
+    setScenePreviewIndex(0);
     setWordColorEdit(null);
   }, [selectedPanel, site?.draft_version]);
 
@@ -220,6 +233,7 @@ export function Editor() {
     if (submitter?.dataset.confirmDelete && !window.confirm(`Delete this ${submitter.dataset.confirmDelete}? This affects the draft until you publish.`)) return;
     const formData = new FormData(event.currentTarget);
     if (submitter?.name) formData.set(submitter.name, submitter.value);
+    if (submitter?.dataset.sceneIndex) formData.set("scene-index", submitter.dataset.sceneIndex);
     setBusy(true);
     setError(null);
     setNotice("");
@@ -263,6 +277,8 @@ export function Editor() {
 
   const draft = site.draft;
   const selectedLook = draft.looks.find((look) => look.id === selectedPanel);
+  const selectedScenes = selectedLook ? lookScenes(selectedLook) : [];
+  const activeSceneIndex = Math.min(scenePreviewIndex, Math.max(0, selectedScenes.length - 1));
   const isSettings = selectedPanel === "settings" || !selectedLook;
   const savedWordColor = selectedLook ? wordColorControls(selectedLook.word_c) : null;
   const currentWordColor = wordColorEdit ?? savedWordColor;
@@ -295,6 +311,10 @@ export function Editor() {
         "delete-look": "Runway look deleted from draft.",
         "add-product": "Product added to look.",
         "delete-product": "Product deleted from look draft.",
+        "add-scene": "Image scene added to look.",
+        "delete-scene": "Image scene removed from look.",
+        "earlier-scene": "Image scene order updated.",
+        "later-scene": "Image scene order updated.",
       })[notice] ?? "Draft updated."}</p>}
       <form id="editor-form" className="editor-layout" onSubmit={submit} key={`${site.draft_version}-${selectedPanel}`}>
         <input type="hidden" name="panel" value={selectedPanel} />
@@ -340,41 +360,62 @@ export function Editor() {
               <Artwork
                 look={selectedLook}
                 showWord
-                modelPreview={imagePreviews.modelImage}
-                worldPreview={imagePreviews.worldImage}
+                sceneIndex={activeSceneIndex}
+                modelPreview={imagePreviews[`scene-${activeSceneIndex}-modelImage`]}
+                worldPreview={imagePreviews[`scene-${activeSceneIndex}-worldImage`]}
                 wordColor={wordColorValue(currentWordColor.color, currentWordColor.opacity)}
-                resetModel={resetImages.modelImage}
-                resetWorld={resetImages.worldImage}
+                resetModel={resetImages[`scene-${activeSceneIndex}-modelImage`]}
+                resetWorld={resetImages[`scene-${activeSceneIndex}-worldImage`]}
               />
             </div>
-            <div className="field-grid image-fields">{["modelImage", "worldImage"].map((name) => {
-              const label = name === "modelImage" ? "Model image" : "Backdrop";
-              return <div className="field" key={name}><label htmlFor={`field-${name}`}>{label}</label>
-                <input id={`field-${name}`} name={name} type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
-                  const file = event.currentTarget.files?.[0];
-                  setImageFiles((current) => {
-                    const next = { ...current };
-                    if (file) next[name] = file;
-                    else delete next[name];
-                    return next;
-                  });
-                  setResetImages((current) => ({ ...current, [name]: false }));
-                }} />
-                <span className="field-hint">{name === "modelImage" ? "Use a cutout with a transparent background. " : ""}JPEG, PNG or WebP, up to 6 MB. The preview updates immediately; publish to show it on your live storefront.</span>
-                {selectedLook[name] && <label className="image-reset"><input type="checkbox" name={`reset-${name}`} value="yes" checked={Boolean(resetImages[name])} onChange={(event) => {
-                  const checked = event.currentTarget.checked;
-                  setResetImages((current) => ({ ...current, [name]: checked }));
-                  if (checked) {
-                    setImageFiles((current) => {
-                      const next = { ...current };
-                      delete next[name];
-                      return next;
-                    });
-                  }
-                }} /> Restore original image</label>}
-                {error?.field === name && <span className="field-error">{error.message}</span>}
-              </div>;
-            })}</div>
+            <fieldset className="image-scenes">
+              <legend>Model and backdrop scenes</legend>
+              <input type="hidden" name="scene-count" value={selectedScenes.length} />
+              <input type="hidden" name="scene-index" value={activeSceneIndex} />
+              <p className="field-hint">Pair one model with one backdrop in each scene. Shoppers can browse up to {maxLookScenes} scenes per look. JPEG, PNG or WebP images up to 6 MB each.</p>
+              <div className="image-scenes__list">{selectedScenes.map((scene, sceneIndex) => <section className={`image-scene${activeSceneIndex === sceneIndex ? " is-active" : ""}`} key={`${selectedLook.id}-scene-${sceneIndex}`}>
+                <div className="image-scene__heading">
+                  <button className="button quiet" type="button" aria-pressed={activeSceneIndex === sceneIndex} onClick={() => setScenePreviewIndex(sceneIndex)}>Scene {sceneIndex + 1}{activeSceneIndex === sceneIndex ? " · Preview" : ""}</button>
+                  <div className="scene-actions" role="group" aria-label={`Manage scene ${sceneIndex + 1}`}>
+                    <button className="button quiet" type="submit" name="intent" value="earlier-scene" data-scene-index={sceneIndex} formNoValidate disabled={busy || sceneIndex === 0}>Move earlier</button>
+                    <button className="button quiet" type="submit" name="intent" value="later-scene" data-scene-index={sceneIndex} formNoValidate disabled={busy || sceneIndex === selectedScenes.length - 1}>Move later</button>
+                    <button className="button danger" type="submit" name="intent" value="delete-scene" data-scene-index={sceneIndex} formNoValidate disabled={busy || selectedScenes.length === 1}>Remove scene</button>
+                  </div>
+                </div>
+                <div className="field-grid image-fields">{sceneImageFields.map((field) => {
+                  const name = `scene-${sceneIndex}-${field.name}`;
+                  const selectedImage = scene[field.name];
+                  return <div className="field" key={name}><label htmlFor={name}>{field.label}</label>
+                    <input id={name} name={name} type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
+                      const file = event.currentTarget.files?.[0];
+                      setImageFiles((current) => {
+                        const next = { ...current };
+                        if (file) next[name] = file;
+                        else delete next[name];
+                        return next;
+                      });
+                      setResetImages((current) => ({ ...current, [name]: false }));
+                    }} />
+                    {field.hint && <span className="field-hint">{field.hint} </span>}
+                    <span className="field-hint">Preview updates immediately; save the draft to keep it.</span>
+                    {selectedImage && <label className="image-reset"><input type="checkbox" name={`reset-${name}`} value="yes" checked={Boolean(resetImages[name])} onChange={(event) => {
+                      const checked = event.currentTarget.checked;
+                      setResetImages((current) => ({ ...current, [name]: checked }));
+                      if (checked) {
+                        document.getElementById(name).value = "";
+                        setImageFiles((current) => {
+                          const next = { ...current };
+                          delete next[name];
+                          return next;
+                        });
+                      }
+                    }} /> Restore original image</label>}
+                    {error?.field === name && <span className="field-error">{error.message}</span>}
+                  </div>;
+                })}</div>
+              </section>)}</div>
+              <button className="button quiet add-scene" type="submit" name="intent" value="add-scene" formNoValidate disabled={busy || selectedScenes.length >= maxLookScenes}>Add paired scene</button>
+            </fieldset>
             <fieldset className="products"><legend>Shopify products</legend>
               <p className="field-hint">Add a Shopify product ID to each piece you want to link.</p>
               <div className="field-grid">{selectedLook.pieces.length

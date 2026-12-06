@@ -61,6 +61,10 @@ export function openStore(directory) {
     SELECT id FROM media WHERE site_slug = ? AND is_public = 0 AND NOT EXISTS (
       SELECT 1 FROM json_each(?, '$.looks') AS look
       WHERE media.id IN (json_extract(look.value, '$.modelImage'), json_extract(look.value, '$.worldImage'))
+        OR EXISTS (
+          SELECT 1 FROM json_each(look.value, '$.scenes') AS scene
+          WHERE media.id IN (json_extract(scene.value, '$.modelImage'), json_extract(scene.value, '$.worldImage'))
+        )
     )
   `);
   const exposeImages = db.prepare(`
@@ -68,12 +72,20 @@ export function openStore(directory) {
     WHERE site_slug = ? AND is_public = 0 AND EXISTS (
       SELECT 1 FROM json_each(?, '$.looks') AS look
       WHERE media.id IN (json_extract(look.value, '$.modelImage'), json_extract(look.value, '$.worldImage'))
+        OR EXISTS (
+          SELECT 1 FROM json_each(look.value, '$.scenes') AS scene
+          WHERE media.id IN (json_extract(scene.value, '$.modelImage'), json_extract(scene.value, '$.worldImage'))
+        )
     )
   `);
   const pruneImages = db.prepare(`
     DELETE FROM media WHERE site_slug = ? AND is_public = 0 AND NOT EXISTS (
       SELECT 1 FROM json_each(?, '$.looks') AS look
       WHERE media.id IN (json_extract(look.value, '$.modelImage'), json_extract(look.value, '$.worldImage'))
+        OR EXISTS (
+          SELECT 1 FROM json_each(look.value, '$.scenes') AS scene
+          WHERE media.id IN (json_extract(scene.value, '$.modelImage'), json_extract(scene.value, '$.worldImage'))
+        )
     )
   `);
   const findImage = db.prepare(`

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { starter } from "../storefront/content.mjs";
-import { editDraft, lookFields, storefrontFields } from "./draft.mjs";
+import { editDraft, lookFields, maxLookScenes, storefrontFields } from "./draft.mjs";
 import { FormError } from "../validation.mjs";
 
 function lookForm(look) {
@@ -43,6 +43,69 @@ test("merchants can add empty runway looks from settings or a look panel", async
   assert.equal(draft.looks.at(-1).modelImage, null);
   assert.equal(draft.looks.at(-1).worldImage, null);
   assert.equal(starter.looks.length, originalCount);
+});
+
+test("merchants can upload and organize paired model and backdrop scenes", async () => {
+  const draft = structuredClone(starter);
+  const look = draft.looks[0];
+  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const firstScene = lookForm(look);
+  firstScene.set("scene-count", "1");
+  firstScene.set("scene-0-modelImage", new File([png], "model-one.png", { type: "image/png" }));
+  firstScene.set("scene-0-worldImage", new File([png], "backdrop-one.png", { type: "image/png" }));
+  await editDraft(draft, look.id, firstScene, "save");
+
+  const addScene = lookForm(look);
+  addScene.set("scene-count", "1");
+  await editDraft(draft, look.id, addScene, "add-scene");
+  assert.equal(look.scenes.length, 2);
+
+  const secondScene = lookForm(look);
+  secondScene.set("scene-count", "2");
+  secondScene.set("scene-1-modelImage", new File([png], "model-two.png", { type: "image/png" }));
+  secondScene.set("scene-1-worldImage", new File([png], "backdrop-two.png", { type: "image/png" }));
+  await editDraft(draft, look.id, secondScene, "save");
+  assert.notEqual(look.scenes[0].modelImage, look.scenes[1].modelImage);
+  assert.notEqual(look.scenes[0].worldImage, look.scenes[1].worldImage);
+  const secondModelImage = look.scenes[1].modelImage;
+  const secondWorldImage = look.scenes[1].worldImage;
+
+  const reorder = lookForm(look);
+  reorder.set("scene-count", "2");
+  reorder.set("scene-index", "0");
+  await editDraft(draft, look.id, reorder, "later-scene");
+  assert.equal(look.scenes[0].modelImage, secondModelImage);
+  assert.equal(look.scenes[0].worldImage, secondWorldImage);
+  assert.equal(look.modelImage, look.scenes[0].modelImage);
+  assert.equal(look.worldImage, look.scenes[0].worldImage);
+
+  const removeScene = lookForm(look);
+  removeScene.set("scene-count", "2");
+  removeScene.set("scene-index", "1");
+  await editDraft(draft, look.id, removeScene, "delete-scene");
+  assert.equal(look.scenes.length, 1);
+  assert.equal(look.modelImage, secondModelImage);
+  assert.equal(look.worldImage, secondWorldImage);
+
+  const deleteLastScene = lookForm(look);
+  deleteLastScene.set("scene-count", "1");
+  deleteLastScene.set("scene-index", "0");
+  await assert.rejects(
+    editDraft(draft, look.id, deleteLastScene, "delete-scene"),
+    (error) => error instanceof FormError && error.message === "At least one image scene must remain.",
+  );
+
+  while (look.scenes.length < maxLookScenes) {
+    const addAnotherScene = lookForm(look);
+    addAnotherScene.set("scene-count", String(look.scenes.length));
+    await editDraft(draft, look.id, addAnotherScene, "add-scene");
+  }
+  const tooManyScenes = lookForm(look);
+  tooManyScenes.set("scene-count", String(maxLookScenes));
+  await assert.rejects(
+    editDraft(draft, look.id, tooManyScenes, "add-scene"),
+    (error) => error instanceof FormError && error.message === `A look can have up to ${maxLookScenes} image scenes.`,
+  );
 });
 
 test("merchants can delete a selected look but must keep one", async () => {

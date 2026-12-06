@@ -1445,6 +1445,12 @@ html:not(.js) :is(.collection-filters, .house-marquee__toggle, .shop-button, .he
   filter: drop-shadow(0 .5rem .71rem var(--model-shadow));
 }
 
+.scene-switcher { display: flex; align-items: center; justify-content: center; gap: .75rem; min-height: 2.8rem; color: var(--paper-ink-muted); font-size: .72rem; }
+.scene-switcher__button { display: grid; width: 2.35rem; min-height: 2.35rem; place-items: center; padding: 0; border: 1px solid var(--paper-rule); background: transparent; color: var(--carbon); cursor: pointer; }
+.scene-switcher__button:hover { background: var(--paper-deep); }
+.scene-switcher__button:focus-visible { outline: 1px solid var(--carbon); outline-offset: 2px; }
+.scene-switcher__button .icon { width: 1rem; height: 1rem; }
+
 .size-picker { min-width: 0; padding: 0; margin: 1.1rem 0; border: 0; }
 .size-picker legend { padding: 0 0 .55rem; letter-spacing: .15em; }
 .size-picker__options { display: flex; flex-wrap: wrap; gap: .42rem; }

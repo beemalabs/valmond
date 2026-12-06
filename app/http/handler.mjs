@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
-import { editDraft, imageLimit, selectPanel } from "../editor/draft.mjs";
+import { editDraft, imageLimit, maxLookScenes, selectPanel } from "../editor/draft.mjs";
 import { createLocalMediaStorage } from "../media-storage.mjs";
 import { FormError, isEmail, isSlug } from "../validation.mjs";
 import { passwordMatches, sessionAge } from "../db/store.mjs";
@@ -13,7 +13,10 @@ const assetTypes = {
 const assetRoute = /^\/(?:css\/(?:style|editor)\.css|assets\/(?:fonts|worlds|looks)\/[a-z0-9][a-z0-9._-]*\.(?:woff2|txt|jpg|png|webp))$/i;
 const bundleRoute = /^\/bundle\/[a-z0-9][a-z0-9._-]*\.(?:js|css)$/i;
 const mediaRoute = /^\/media\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/;
-const validIntents = new Set(["save", "preview", "publish", "earlier", "later", "add-look", "delete-look", "add-product", "delete-product"]);
+const validIntents = new Set([
+  "save", "preview", "publish", "earlier", "later", "add-look", "delete-look",
+  "add-product", "delete-product", "add-scene", "delete-scene", "earlier-scene", "later-scene",
+]);
 const signInPeriod = 10 * 60 * 1000;
 
 export function createRequestHandler({ publicRoot, clientRoot, store, publicOrigin, mediaStorage = createLocalMediaStorage() }) {
@@ -150,7 +153,7 @@ export function createRequestHandler({ publicRoot, clientRoot, store, publicOrig
   }
 
   async function apiSave(req, res, slug) {
-    const form = await readForm(req, 2 * imageLimit + 65536);
+    const form = await readForm(req, 2 * maxLookScenes * imageLimit + 65536);
     const site = await store.site(slug);
     const draft = JSON.parse(site.draft);
     const panel = form.get("panel");

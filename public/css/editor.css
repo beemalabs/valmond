@@ -415,6 +415,30 @@ input[type="checkbox"] { accent-color: var(--action); }
   border-block-start: 1px solid var(--rule);
 }
 
+.image-scenes {
+  min-inline-size: 0;
+  margin-block-start: 1.35rem;
+  padding: .8rem 0 0;
+  border: 0;
+  border-block-start: 1px solid var(--rule);
+}
+
+.image-scenes legend {
+  padding-inline-end: .8rem;
+  font-size: 1.05rem;
+  font-weight: 500;
+}
+
+.image-scenes > .field-hint { margin-block: .4rem .8rem; }
+.image-scenes__list { display: grid; gap: .8rem; }
+.image-scene { min-inline-size: 0; padding: .8rem; border: 1px solid var(--rule); }
+.image-scene.is-active { border-color: var(--action); }
+.image-scene__heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .7rem; }
+.scene-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.scene-actions .button { min-block-size: 2.5rem; padding-inline: .55rem; font-size: .78rem; }
+.image-scene .image-fields { margin-block-start: .8rem; padding-block-start: .8rem; }
+.add-scene { margin-block-start: .8rem; }
+
 .products {
   min-inline-size: 0;
   margin-block-start: 1.35rem;

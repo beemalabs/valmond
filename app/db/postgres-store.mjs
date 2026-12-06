@@ -47,7 +47,11 @@ function snapshot(row) {
 }
 
 function imageIds(draft) {
-  return draft.looks.flatMap((look) => [look.modelImage, look.worldImage]).filter(Boolean);
+  return [...new Set(draft.looks.flatMap((look) => [
+    look.modelImage,
+    look.worldImage,
+    ...(Array.isArray(look.scenes) ? look.scenes.flatMap((scene) => [scene.modelImage, scene.worldImage]) : []),
+  ]).filter(Boolean))];
 }
 
 export async function openPostgresStore(connectionString) {
