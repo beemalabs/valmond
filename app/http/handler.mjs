@@ -74,8 +74,14 @@ export function createRequestHandler({
     res.end();
   }
 
-  function shopifyCallbackError(req, res, status, message) {
-    return send(req, res, status, `<!doctype html><title>Shopify connection failed</title><h1>Shopify connection failed</h1><p>${message}</p><a href="/editor">Return to Valmond</a>`);
+  function shopifyFeedback(res, result, reason = "") {
+    const query = new URLSearchParams({ panel: "settings", shopify: result });
+    if (reason) query.set("reason", reason);
+    return redirect(res, `/editor?${query}`);
+  }
+
+  function shopifyCallbackError(res, reason) {
+    return shopifyFeedback(res, "failed", reason);
   }
 
   function notFound(req, res) {
@@ -283,13 +289,13 @@ export function createRequestHandler({
 
     const session = sessionToken(req);
     const slug = await store.sessionSite(session);
-    if (!slug) return sendJson(req, res, 401, { error: { message: "Sign in to continue." } });
+    if (!slug) return shopifyFeedback(res, "failed", "session");
     if (!shopifyEncryptionReady()) {
-      return sendJson(req, res, 503, { error: { message: "Shopify connection is not configured on this Valmond server yet." } });
+      return shopifyFeedback(res, "failed", "configuration");
     }
     const currentConnection = await store.shopifyConnection(slug);
     if (currentConnection && currentConnection.shop_domain !== shopDomain) {
-      return sendJson(req, res, 409, { error: { message: "This Valmond storefront is already connected to a different Shopify store." } });
+      return shopifyFeedback(res, "failed", "already-connected");
     }
 
     const state = randomBytes(32).toString("hex");
@@ -313,9 +319,10 @@ export function createRequestHandler({
 
   async function completeShopifyConnection(req, res, url) {
     const params = url.searchParams;
-    if (!shopifyEncryptionReady()) return shopifyCallbackError(req, res, 503, "Shopify credentials and token encryption are not configured.");
+    if (!shopifyEncryptionReady()) return shopifyCallbackError(res, "configuration");
+    if (params.has("error")) return shopifyCallbackError(res, "authorization");
     if (!verifyShopifyHmac(params, shopify.clientSecret)) {
-      return shopifyCallbackError(req, res, 400, "The Shopify response could not be verified. Start the connection again.");
+      return shopifyCallbackError(res, "verification");
     }
 
     const shopDomain = normalizeShopifyDomain(params.get("shop"));
@@ -323,53 +330,70 @@ export function createRequestHandler({
     const state = params.get("state");
     const session = sessionToken(req);
     if (!shopDomain || !code || !state || !session) {
-      return shopifyCallbackError(req, res, 400, "The Shopify response is incomplete. Start the connection again.");
+      return shopifyCallbackError(res, "verification");
     }
     const slug = await store.sessionSite(session);
-    if (!slug) return shopifyCallbackError(req, res, 401, "Your Valmond session expired. Sign in and connect Shopify again.");
+    if (!slug) return shopifyCallbackError(res, "session");
 
     const pending = await store.consumeShopifyOAuthState(
       hashShopifyState(state),
       createHash("sha256").update(session).digest("hex"),
     );
     if (!pending || pending.site_slug !== slug || pending.shop_domain !== shopDomain) {
-      return shopifyCallbackError(req, res, 400, "This Shopify connection request expired or is no longer valid. Start again.");
+      return shopifyCallbackError(res, "expired");
     }
 
-    const response = await shopifyFetch(`https://${shopDomain}/admin/oauth/access_token`, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-      body: new URLSearchParams({
-        client_id: shopify.clientId,
-        client_secret: shopify.clientSecret,
-        code,
-        expiring: "1",
-      }),
-    });
+    let response;
+    try {
+      response = await shopifyFetch(`https://${shopDomain}/admin/oauth/access_token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+        body: new URLSearchParams({
+          client_id: shopify.clientId,
+          client_secret: shopify.clientSecret,
+          code,
+          expiring: "1",
+        }),
+      });
+    } catch (error) {
+      console.error(`Shopify token exchange request failed for ${shopDomain}.`, error);
+      return shopifyCallbackError(res, "authorization");
+    }
     if (!response.ok) {
       console.error(`Shopify token exchange failed with HTTP ${response.status} for ${shopDomain}.`);
-      return shopifyCallbackError(req, res, 502, "Shopify could not complete authorization. Start the connection again.");
+      return shopifyCallbackError(res, "authorization");
     }
 
-    const tokens = await response.json();
+    let tokens;
+    try {
+      tokens = await response.json();
+    } catch (error) {
+      console.error(`Shopify returned an unreadable token response for ${shopDomain}.`, error);
+      return shopifyCallbackError(res, "authorization");
+    }
     const scopes = typeof tokens?.scope === "string" ? tokens.scope.split(",").map((scope) => scope.trim()) : [];
     if (typeof tokens?.access_token !== "string" || typeof tokens?.refresh_token !== "string"
       || !Number.isFinite(tokens?.expires_in) || tokens.expires_in <= 0
       || !Number.isFinite(tokens?.refresh_token_expires_in) || tokens.refresh_token_expires_in <= 0
       || !scopes.includes("read_products")) {
       console.error(`Shopify returned an incomplete token response for ${shopDomain}.`);
-      return shopifyCallbackError(req, res, 502, "Shopify did not grant the required product access. Check the app version scopes and try again.");
+      return shopifyCallbackError(res, scopes.includes("read_products") ? "authorization" : "scope");
     }
 
-    await store.saveShopifyConnection(slug, {
-      shopDomain,
-      accessToken: encryptShopifyToken(tokens.access_token, shopify.tokenEncryptionKey),
-      refreshToken: encryptShopifyToken(tokens.refresh_token, shopify.tokenEncryptionKey),
-      accessTokenExpiresAt: Date.now() + tokens.expires_in * 1000,
-      refreshTokenExpiresAt: Date.now() + tokens.refresh_token_expires_in * 1000,
-      scope: scopes.join(","),
-    });
-    return redirect(res, "/editor?shopify=connected");
+    try {
+      await store.saveShopifyConnection(slug, {
+        shopDomain,
+        accessToken: encryptShopifyToken(tokens.access_token, shopify.tokenEncryptionKey),
+        refreshToken: encryptShopifyToken(tokens.refresh_token, shopify.tokenEncryptionKey),
+        accessTokenExpiresAt: Date.now() + tokens.expires_in * 1000,
+        refreshTokenExpiresAt: Date.now() + tokens.refresh_token_expires_in * 1000,
+        scope: scopes.join(","),
+      });
+    } catch (error) {
+      console.error(`Could not save the Shopify connection for ${shopDomain}.`, error);
+      return shopifyCallbackError(res, "connection");
+    }
+    return redirect(res, "/editor?panel=settings&shopify=connected");
   }
 
   async function apiRoute(req, res, url) {
@@ -489,6 +513,14 @@ export function createRequestHandler({
     route(req, res).catch((error) => {
       if (res.headersSent) return res.destroy();
       req.resume();
+      if (req.url?.startsWith("/api/shopify/callback")) {
+        console.error("Shopify callback processing failed.", error);
+        return shopifyFeedback(res, "failed", "server");
+      }
+      if (req.url?.startsWith("/api/editor/shopify/connect")) {
+        if (!(error instanceof FormError)) console.error(error);
+        return shopifyFeedback(res, "failed", error instanceof FormError ? "input" : "server");
+      }
       if (error instanceof FormError) {
         if (req.url?.startsWith("/api/")) {
           return sendJson(req, res, error.status, { error: { message: error.message, field: error.field } });

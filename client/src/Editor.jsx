@@ -12,6 +12,18 @@ const settingsFields = [
   { name: "contactEmail", label: "Contact email", max: 254, type: "email" },
 ];
 const maxLookScenes = 5;
+const shopifyFailureMessages = {
+  configuration: "Shopify connection settings are incomplete on the Valmond server.",
+  verification: "Valmond could not verify Shopify's response. Start the connection again.",
+  session: "Your Valmond session expired. Sign in and try connecting again.",
+  expired: "This Shopify connection attempt expired or is no longer valid. Start again.",
+  authorization: "Shopify could not complete authorization. Check the app version and try again.",
+  scope: "Shopify did not grant product access. Check that the app has the read_products scope.",
+  connection: "Shopify authorized the store, but Valmond could not save the connection. Try again.",
+  "already-connected": "This Valmond storefront is already connected to a different Shopify store.",
+  input: "Enter the store domain as store-name.myshopify.com.",
+  server: "Valmond could not start the Shopify connection. Try again.",
+};
 const sceneImageFields = [
   { name: "modelImage", label: "Model image", hint: "Use a cutout with a transparent background." },
   { name: "worldImage", label: "Backdrop", hint: "" },
@@ -179,6 +191,7 @@ export function Editor() {
   const [wordColorEdit, setWordColorEdit] = React.useState(null);
   const [shopifyConnection, setShopifyConnection] = React.useState(null);
   const [shopifyStatusError, setShopifyStatusError] = React.useState("");
+  const [shopifyFeedback, setShopifyFeedback] = React.useState(null);
 
   React.useEffect(() => {
     const stylesheet = document.createElement("link");
@@ -244,6 +257,20 @@ export function Editor() {
         else setShopifyStatusError(reason.message);
       });
     return () => { active = false; };
+  }, [authenticated]);
+
+  React.useEffect(() => {
+    if (authenticated !== true) return;
+    const url = new URL(window.location.href);
+    const result = url.searchParams.get("shopify");
+    if (!result) return;
+    const reason = url.searchParams.get("reason");
+    setShopifyFeedback(result === "connected"
+      ? { success: true, message: "Shopify store connected successfully." }
+      : { success: false, message: shopifyFailureMessages[reason] ?? "Shopify connection failed. Check the store details and try again." });
+    url.searchParams.delete("shopify");
+    url.searchParams.delete("reason");
+    window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
   }, [authenticated]);
 
   async function submit(event) {
@@ -340,13 +367,14 @@ export function Editor() {
           {shopifyConnection?.connected
             ? <p>Connected to <strong>{shopifyConnection.shopDomain}</strong>. Product import and checkout setup are separate next steps.</p>
             : <p>Connect a Shopify store to authorize Valmond to read its products.</p>}
-          {shopifyConnection?.configured === false && <p className="field-hint">The server needs Shopify credentials and a token encryption key before a store can connect.</p>}
-          {new URLSearchParams(window.location.search).get("shopify") === "connected" && <p className="notice" role="status">Shopify store connected.</p>}
+          {shopifyConnection?.configured === false && <p className="field-hint">Check SHOPIFY_CLIENT_ID, SHOPIFY_CLIENT_SECRET, SHOPIFY_TOKEN_ENCRYPTION_KEY, and VALMOND_PUBLIC_ORIGIN on the server.</p>}
+          {shopifyFeedback && <p className={`notice${shopifyFeedback.success ? "" : " notice-error"}`} role={shopifyFeedback.success ? "status" : "alert"}>{shopifyFeedback.message}</p>}
           {shopifyStatusError && <p className="notice notice-error" role="alert">{shopifyStatusError}</p>}
         </div>
         <form className="shopify-connect" method="post" action="/api/editor/shopify/connect">
           <label className="field"><span>Shopify store domain</span>
-            <input name="shop" type="text" defaultValue={shopifyConnection?.shopDomain ?? ""} placeholder="your-store.myshopify.com" pattern="[A-Za-z0-9][A-Za-z0-9-]*[.]myshopify[.]com" required maxLength={100} disabled={shopifyConnection?.configured === false} />
+            <input name="shop" type="text" defaultValue={shopifyConnection?.shopDomain ?? ""} placeholder="your-store.myshopify.com" pattern="[A-Za-z0-9][A-Za-z0-9-]*[.]myshopify[.]com" required maxLength={100} disabled={shopifyConnection?.configured === false} onInvalid={(event) => event.currentTarget.setCustomValidity("Enter only the store-name.myshopify.com domain, without https:// or a path.")} onInput={(event) => event.currentTarget.setCustomValidity("")} />
+            <span className="field-hint">Enter only the `*.myshopify.com` domain, without `https://` or a path.</span>
           </label>
           <button className="button primary" type="submit" disabled={!shopifyConnection?.configured}>{shopifyConnection?.connected ? "Reconnect Shopify" : "Connect Shopify"}</button>
         </form>

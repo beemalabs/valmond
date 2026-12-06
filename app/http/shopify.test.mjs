@@ -78,7 +78,7 @@ test("Shopify OAuth binds state to the editor session and stores encrypted expir
   });
 
   assert.equal(callback.status, 303);
-  assert.equal(callback.headers.get("location"), "/editor?shopify=connected");
+  assert.equal(callback.headers.get("location"), "/editor?panel=settings&shopify=connected");
   assert.equal(tokenRequest.url, "https://atelier.myshopify.com/admin/oauth/access_token");
   assert.equal(tokenRequest.options.headers["Content-Type"], "application/x-www-form-urlencoded");
   assert.equal(new URLSearchParams(tokenRequest.options.body).get("expiring"), "1");
@@ -91,7 +91,8 @@ test("Shopify OAuth binds state to the editor session and stores encrypted expir
     redirect: "manual",
     headers: { Cookie: cookie },
   });
-  assert.equal(replay.status, 400);
+  assert.equal(replay.status, 303);
+  assert.equal(replay.headers.get("location"), "/editor?panel=settings&shopify=failed&reason=expired");
 
   const status = await request("/api/editor/shopify/status", { headers: { Cookie: cookie } });
   assert.deepEqual(await status.json(), {
