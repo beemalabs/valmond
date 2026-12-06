@@ -685,12 +685,20 @@ export function Storefront({ initialSite = null, preview = false }) {
                 return <li className="piece" key={`${piece.name}-${pieceIndex}`}>
                   <span className="piece__photo" data-position={piece.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(look, "png")}")` }} />
                   <div><h3 className="piece__title">{piece.name}</h3><p className="piece__detail">{piece.material}</p>
-                    <label className="piece__size"><span>Size</span><select aria-label={`Size for ${piece.name}`} required value={selectedSize} onChange={(event) => {
-                      setSelectedSizes((current) => ({ ...current, [sizeKey]: event.target.value }));
-                    }}>
-                      <option value="">Choose size</option>
-                      {productSizes(piece).map((size) => <option key={size} value={size}>{size}</option>)}
-                    </select></label>
+                    <fieldset className="size-picker piece__size-picker">
+                      <legend>Size</legend>
+                      <div className="size-picker__options">{productSizes(piece).map((size) => <label className="size-chip" key={size}>
+                        <input
+                          type="radio"
+                          name={`size-${look.id}-${pieceIndex}`}
+                          value={size}
+                          checked={selectedSize === size}
+                          aria-label={`${size} for ${piece.name}`}
+                          onChange={() => setSelectedSizes((current) => ({ ...current, [sizeKey]: size }))}
+                        />
+                        <span>{size}</span>
+                      </label>)}</div>
+                    </fieldset>
                   </div>
                   <div className="piece__purchase"><span className="piece__price">{money(piece.price)}</span>
                     <button className="piece__add" type="button" aria-label={bagButtonLabel} disabled={!selectedSize} onClick={() => bagItemIndex < 0 ? addPieceToBag(piece, pieceIndex) : removeBagItem(bagItemIndex)}>{bagItemIndex < 0 ? "Add" : "Remove"}</button>

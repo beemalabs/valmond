@@ -1478,9 +1478,10 @@ html:not(.js) :is(.collection-filters, .house-marquee__toggle, .shop-button, .he
 }
 
 .piece__detail { margin: .16rem 0 .14rem; color: var(--paper-ink-muted); font-size: .77rem; line-height: 1.25; }
-.piece__size { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .45rem; max-width: 13rem; margin-top: .45rem; color: var(--paper-ink-muted); font-size: .68rem; }
-.piece__size select { min-width: 0; width: 100%; min-height: 2rem; padding: .25rem .4rem; border: 1px solid var(--paper-rule); border-radius: 0; background: var(--paper); color: var(--carbon); font: inherit; }
-.piece__size select:focus-visible { outline: 1px solid var(--carbon); outline-offset: 2px; }
+.piece__size-picker { margin: .45rem 0 0; }
+.piece__size-picker legend { padding-bottom: .35rem; font-size: .68rem; }
+.piece__size-picker .size-picker__options { gap: .3rem; }
+.piece__size-picker .size-chip span { min-width: 2.2rem; min-height: 1.9rem; font-size: .68rem; }
 .piece__size-hint { margin: .75rem 0 0; color: var(--paper-ink-muted); font-size: .78rem; }
 .piece__price, .drawer-total__price { font-family: var(--font-display); font-variant-numeric: tabular-nums; }
 .piece__price { font-size: 1.03rem; line-height: 1.1; }
