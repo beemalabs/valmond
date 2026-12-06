@@ -19,7 +19,7 @@ const signInPeriod = 10 * 60 * 1000;
 export function createRequestHandler({ publicRoot, clientRoot, store, publicOrigin, mediaStorage = createLocalMediaStorage() }) {
   const signInAttempts = new Map();
   const cookieSuffix = `Path=/; HttpOnly; SameSite=Lax${publicOrigin?.startsWith("https:") ? "; Secure" : ""}`;
-  const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+  const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
   function sessionToken(req) {
     return /(?:^|;\s*)valmond_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie ?? "")?.[1];
