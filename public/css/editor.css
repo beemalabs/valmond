@@ -204,20 +204,78 @@ h2 { font-size: 1.85rem; }
 
 .integration-panel {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(17rem, .8fr);
-  align-items: end;
-  gap: 1rem 2rem;
+  grid-template-columns: minmax(0, 1.15fr) minmax(19rem, .9fr);
+  align-items: stretch;
+  gap: 1.15rem 2rem;
   margin-block-start: 1.2rem;
   padding: clamp(1rem, 2.7vw, 1.5rem);
   border: 1px solid var(--rule);
+  border-block-start: 3px solid var(--action);
   background: var(--surface);
 }
 
-.integration-panel h2 { margin-block-end: .4rem; font-size: 1.35rem; }
-.integration-panel p { color: var(--muted); }
-.integration-panel .notice { margin-block: .6rem 0; }
-.shopify-connect { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }
-.shopify-connect .field { flex: 1 1 15rem; }
+.integration-panel__header {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding-block-end: 1rem;
+  border-block-end: 1px solid var(--rule);
+}
+
+.integration-panel__identity { display: flex; align-items: center; gap: .85rem; }
+.integration-panel__mark {
+  display: grid;
+  inline-size: 2.8rem;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--action);
+}
+.integration-panel__mark svg { inline-size: 1.45rem; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.integration-panel__eyebrow {
+  margin-block-end: .15rem;
+  color: var(--muted);
+  font-size: .72rem;
+  font-weight: 500;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.integration-panel__header h2 { font-size: 1.55rem; }
+
+.integration-status {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: .45rem;
+  padding: .3rem .65rem;
+  border: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: .8rem;
+  font-weight: 500;
+}
+.integration-status__dot { inline-size: .48rem; aspect-ratio: 1; border-radius: 50%; background: currentColor; }
+.integration-status.is-connected { border-color: var(--success); color: var(--success); }
+.integration-status.is-error { border-color: var(--error); color: var(--error); }
+
+.integration-panel__content { display: flex; flex-direction: column; justify-content: center; gap: .8rem; }
+.integration-panel__description { max-inline-size: 39rem; color: var(--muted); }
+.integration-panel__description strong { color: var(--ink); overflow-wrap: anywhere; }
+.integration-panel__permissions { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+.integration-panel__permissions > span { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .82rem; }
+.integration-panel__permissions svg { inline-size: .95rem; stroke: var(--success); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.integration-panel__permissions > span:last-child svg { stroke: var(--action); }
+.integration-panel__content .notice { margin-block: 0; }
+
+.integration-panel__action { display: flex; align-items: center; padding: 1rem; border: 1px solid var(--rule); background: var(--paper); }
+.shopify-connect { display: grid; inline-size: 100%; gap: .75rem; }
+.shopify-connect .field { gap: .4rem; }
+.shopify-connect .field-hint { line-height: 1.4; }
+.shopify-connect .field-hint code { color: var(--ink); font-size: .9em; }
+.shopify-connect .button { inline-size: 100%; justify-content: space-between; gap: .8rem; }
+.shopify-connect .button svg { inline-size: 1.15rem; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
 .editor-layout {
   display: grid;
@@ -537,6 +595,8 @@ input[type="checkbox"] { accent-color: var(--action); }
   .bar-inner { flex-wrap: wrap; padding-block: .4rem; }
   .wordmark { font-size: 1.2rem; }
   .editor-main { padding-block-start: 1.5rem; }
+  .integration-panel__header { flex-wrap: wrap; }
+  .integration-panel__action { padding: .75rem; }
   .look-layout, .field-grid { grid-template-columns: minmax(0, 1fr); }
   .look-art { grid-row: 1; min-block-size: 12rem; }
   .art-word { font-size: 12cqi; }

@@ -326,6 +326,15 @@ export function Editor() {
   const selectedScenes = selectedLook ? lookScenes(selectedLook) : [];
   const activeSceneIndex = Math.min(scenePreviewIndex, Math.max(0, selectedScenes.length - 1));
   const isSettings = selectedPanel === "settings" || !selectedLook;
+  const shopifyStatus = shopifyStatusError
+    ? { tone: "error", label: "Unavailable" }
+    : !shopifyConnection
+      ? { tone: "pending", label: "Checking connection" }
+      : shopifyConnection.configured === false
+        ? { tone: "error", label: "Setup required" }
+        : shopifyConnection.connected
+          ? { tone: "connected", label: "Connected" }
+          : { tone: "idle", label: "Not connected" };
   const savedWordColor = selectedLook ? wordColorControls(selectedLook.word_c) : null;
   const currentWordColor = wordColorEdit ?? savedWordColor;
   const status = !site.published ? "Unpublished"
@@ -363,21 +372,56 @@ export function Editor() {
         "later-scene": "Image scene order updated.",
       })[notice] ?? "Draft updated."}</p>}
       {isSettings && <section className="integration-panel" aria-labelledby="shopify-heading">
-        <div><h2 id="shopify-heading">Shopify connection</h2>
+        <div className="integration-panel__header">
+          <div className="integration-panel__identity">
+            <span className="integration-panel__mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M5.25 8.25h13.5l1 12h-15.5l1-12Z" />
+                <path d="M9 9V6.5a3 3 0 0 1 6 0V9" />
+              </svg>
+            </span>
+            <div><p className="integration-panel__eyebrow">Store integration</p><h2 id="shopify-heading">Shopify</h2></div>
+          </div>
+          <span className={`integration-status is-${shopifyStatus.tone}`} role="status">
+            <span className="integration-status__dot" aria-hidden="true" />{shopifyStatus.label}
+          </span>
+        </div>
+        <div className="integration-panel__content">
           {shopifyConnection?.connected
-            ? <p>Connected to <strong>{shopifyConnection.shopDomain}</strong>. Product import and checkout setup are separate next steps.</p>
-            : <p>Connect a Shopify store to authorize Valmond to read its products.</p>}
-          {shopifyConnection?.configured === false && <p className="field-hint">Check SHOPIFY_CLIENT_ID, SHOPIFY_CLIENT_SECRET, SHOPIFY_TOKEN_ENCRYPTION_KEY, and VALMOND_PUBLIC_ORIGIN on the server.</p>}
+            ? <p className="integration-panel__description">Connected to <strong>{shopifyConnection.shopDomain}</strong>. You can reconnect at any time to refresh authorization.</p>
+            : <p className="integration-panel__description">Connect your store to authorize Valmond to read product details. Product import and checkout are set up separately.</p>}
+          <div className="integration-panel__permissions">
+            <span><svg aria-hidden="true" viewBox="0 0 16 16" fill="none"><path d="m3.5 8.5 3 3 6-7" /></svg>Product details only</span>
+            <span><svg aria-hidden="true" viewBox="0 0 16 16" fill="none"><path d="M9 3h4v4M13 3 7 9" /><path d="M11 9v4H3V5h4" /></svg>Approval happens on Shopify</span>
+          </div>
+          {shopifyConnection?.configured === false && <p className="notice notice-error" role="alert">Shopify setup is incomplete. Contact your Valmond administrator to finish configuring the integration.</p>}
           {shopifyFeedback && <p className={`notice${shopifyFeedback.success ? "" : " notice-error"}`} role={shopifyFeedback.success ? "status" : "alert"}>{shopifyFeedback.message}</p>}
           {shopifyStatusError && <p className="notice notice-error" role="alert">{shopifyStatusError}</p>}
         </div>
-        <form className="shopify-connect" method="post" action="/api/editor/shopify/connect">
-          <label className="field"><span>Shopify store domain</span>
-            <input name="shop" type="text" defaultValue={shopifyConnection?.shopDomain ?? ""} placeholder="your-store.myshopify.com" pattern="[A-Za-z0-9][A-Za-z0-9-]*[.]myshopify[.]com" required maxLength={100} disabled={shopifyConnection?.configured === false} onInvalid={(event) => event.currentTarget.setCustomValidity("Enter only the store-name.myshopify.com domain, without https:// or a path.")} onInput={(event) => event.currentTarget.setCustomValidity("")} />
-            <span className="field-hint">Enter only the `*.myshopify.com` domain, without `https://` or a path.</span>
-          </label>
-          <button className="button primary" type="submit" disabled={!shopifyConnection?.configured}>{shopifyConnection?.connected ? "Reconnect Shopify" : "Connect Shopify"}</button>
-        </form>
+        <div className="integration-panel__action">
+          <form className="shopify-connect" method="post" action="/api/editor/shopify/connect">
+            <label className="field"><span>Shopify store domain</span>
+              <input
+                key={shopifyConnection?.shopDomain ?? "unloaded"}
+                name="shop"
+                type="text"
+                defaultValue={shopifyConnection?.shopDomain ?? ""}
+                placeholder="your-store.myshopify.com"
+                pattern="[A-Za-z0-9][A-Za-z0-9-]*[.]myshopify[.]com"
+                required
+                maxLength={100}
+                disabled={shopifyConnection?.configured === false}
+                onInvalid={(event) => event.currentTarget.setCustomValidity("Enter only the store-name.myshopify.com domain, without https:// or a path.")}
+                onInput={(event) => event.currentTarget.setCustomValidity("")}
+              />
+              <span className="field-hint">Use the domain ending in <code>.myshopify.com</code> — no URL or path.</span>
+            </label>
+            <button className="button primary" type="submit" disabled={!shopifyConnection?.configured}>
+              {shopifyConnection?.connected ? "Reconnect store" : "Connect Shopify"}
+              <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="M4 10h11m-4-4 4 4-4 4" /></svg>
+            </button>
+          </form>
+        </div>
       </section>}
       <form id="editor-form" className="editor-layout" onSubmit={submit} key={`${site.draft_version}-${selectedPanel}`}>
         <input type="hidden" name="panel" value={selectedPanel} />
