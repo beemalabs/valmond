@@ -389,15 +389,33 @@ export function Storefront({ initialSite = null, preview = false }) {
     <p className="runway-copy__description">{item.description}</p>
   </div>;
   const openBag = () => { setDrawerNotice(""); setActiveDialog("bag"); };
+  const toBagItem = (piece) => ({
+    ...piece,
+    art: look.art,
+    modelImage: look.modelImage,
+    lookTitle: look.title,
+    lookId: look.id,
+  });
+  const addPieceToBag = (piece) => {
+    setBag([...bag, toBagItem(piece)]);
+    setDrawerNotice(`${piece.name} added to your demo bag.`);
+  };
+  const removeBagItem = (itemIndex) => {
+    const piece = bag[itemIndex];
+    if (!piece) return;
+    setBag(bag.filter((_, index) => index !== itemIndex));
+    setDrawerNotice(`${piece.name} removed from your demo bag.`);
+  };
   const addLookToBag = () => {
-    setBag((items) => [...items, ...look.pieces.map((piece) => ({
-      ...piece,
-      art: look.art,
-      modelImage: look.modelImage,
-      lookTitle: look.title,
-      lookId: look.id,
-    }))]);
-    setDrawerNotice(`${look.pieces.length} pieces added to your demo bag.`);
+    const additions = look.pieces.filter((piece) =>
+      !bag.some((item) => item.lookId === look.id && item.name === piece.name)
+    );
+    if (!additions.length) {
+      setDrawerNotice("All pieces from this look are already in your demo bag.");
+      return;
+    }
+    setBag([...bag, ...additions.map(toBagItem)]);
+    setDrawerNotice(`${additions.length} pieces added to your demo bag.`);
   };
   const closeDialog = () => setActiveDialog("");
   const handleSearchResult = (result) => {
@@ -563,10 +581,19 @@ export function Storefront({ initialSite = null, preview = false }) {
       </header>
       <div className="drawer__body">
         <div className="drawer__look"><div className="drawer__hero" aria-hidden="true"><img className="drawer__world" src={worldSource(look, false, "jpg")} width="960" height="540" alt="" loading="lazy" /><img className="drawer__model" src={modelSource(look, "png")} alt="" loading="lazy" /></div>
-          <ul className="piece-list" aria-label="Pieces in this look">{look.pieces.map((piece, pieceIndex) => <li className="piece" key={`${piece.name}-${pieceIndex}`}><span className="piece__photo" data-position={piece.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(look, "png")}")` }} /><div><h3 className="piece__title">{piece.name}</h3><p className="piece__detail">{piece.material}</p></div><span className="piece__price">{money(piece.price)}</span></li>)}</ul>
+          <ul className="piece-list" aria-label="Products in this look">{look.pieces.map((piece, pieceIndex) => {
+            const bagItemIndex = bag.findIndex((item) => item.lookId === look.id && item.name === piece.name);
+            return <li className="piece" key={`${piece.name}-${pieceIndex}`}>
+              <span className="piece__photo" data-position={piece.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(look, "png")}")` }} />
+              <div><h3 className="piece__title">{piece.name}</h3><p className="piece__detail">{piece.material}</p></div>
+              <div className="piece__purchase"><span className="piece__price">{money(piece.price)}</span>
+                <button className="piece__add" type="button" aria-label={bagItemIndex < 0 ? `Add ${piece.name} to bag` : `Remove ${piece.name} from bag`} onClick={() => bagItemIndex < 0 ? addPieceToBag(piece) : removeBagItem(bagItemIndex)}>{bagItemIndex < 0 ? "Add" : "Remove"}</button>
+              </div>
+            </li>;
+          })}</ul>
         </div>
         {bag.length > 0 && <div className="drawer__bag"><p className="bag-empty">{bag.length} item{bag.length === 1 ? "" : "s"} in your demo bag.</p>
-          <ul className="piece-list" aria-label="Pieces in the bag">{bag.map((piece, itemIndex) => <li className="piece" key={`${piece.lookId}-${piece.name}-${itemIndex}`}><span className="piece__photo" data-position={piece.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(piece, "png")}")` }} /><div><h3 className="piece__title">{piece.name}</h3><p className="piece__detail">{piece.lookTitle}</p></div><span className="piece__price">{money(piece.price)}</span></li>)}</ul>
+          <ul className="piece-list" aria-label="Products in your bag">{bag.map((piece, itemIndex) => <li className="piece" key={`${piece.lookId}-${piece.name}-${itemIndex}`}><span className="piece__photo" data-position={piece.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(piece, "png")}")` }} /><div><h3 className="piece__title">{piece.name}</h3><p className="piece__detail">{piece.lookTitle}</p></div><div className="piece__purchase"><span className="piece__price">{money(piece.price)}</span><button className="piece__add" type="button" aria-label={`Remove ${piece.name} from bag`} onClick={() => removeBagItem(itemIndex)}>Remove</button></div></li>)}</ul>
         </div>}
       </div>
       <footer className="drawer__footer"><p className={`drawer-toast${drawerNotice ? " is-visible" : ""}`} role="status">{drawerNotice}</p><div className="drawer-total"><span className="editorial-label">Full look</span><span className="drawer-total__price">{money(look.pieces.reduce((sum, piece) => sum + piece.price, 0))}</span></div>

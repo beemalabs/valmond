@@ -1433,10 +1433,11 @@ html:not(.js) :is(.collection-filters, .house-marquee__toggle, .shop-button, .he
 .piece__detail { margin: .16rem 0 .14rem; color: var(--paper-ink-muted); font-size: .77rem; line-height: 1.25; }
 .piece__price, .drawer-total__price { font-family: var(--font-display); font-variant-numeric: tabular-nums; }
 .piece__price { font-size: 1.03rem; line-height: 1.1; }
+.piece__purchase { display: grid; justify-items: end; gap: .38rem; }
 
 .piece__add {
   min-height: 2.05rem;
-  min-width: 3.25rem;
+  min-width: 4.2rem;
   padding: .22rem .52rem;
   border: 1px solid var(--paper-rule);
   background: transparent;
