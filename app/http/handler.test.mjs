@@ -28,6 +28,10 @@ test("editor JSON API authenticates, publishes drafts, and exposes published sto
   const origin = `http://127.0.0.1:${server.address().port}`;
   const request = (path, options = {}) => fetch(`${origin}${path}`, options);
 
+  const stylesheet = await request("/css/style.css?v=checkout-center-1");
+  assert.equal(stylesheet.status, 200);
+  assert.equal(stylesheet.headers.get("cache-control"), "public, no-cache");
+
   const anonymous = await request("/api/editor/session");
   assert.equal(anonymous.status, 401);
 

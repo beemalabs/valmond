@@ -264,9 +264,11 @@ export function createRequestHandler({ publicRoot, clientRoot, store, publicOrig
 
   async function serveAsset(req, res, pathname) {
     try {
+      const extension = extname(pathname).toLowerCase();
       const content = await readFile(new URL(pathname.slice(1), publicRoot));
       return send(req, res, 200, content, {
-        type: assetTypes[extname(pathname).toLowerCase()], cache: "public, max-age=3600",
+        type: assetTypes[extension],
+        cache: extension === ".css" ? "public, no-cache" : "public, max-age=3600",
       });
     } catch (error) {
       if (error.code !== "ENOENT") throw error;

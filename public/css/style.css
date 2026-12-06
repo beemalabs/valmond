@@ -1493,9 +1493,9 @@ html:not(.js) :is(.collection-filters, .house-marquee__toggle, .shop-button, .he
 .drawer-buy__label {
   position: absolute;
   inset-block-start: 50%;
-  inset-inline-start: 50%;
-  width: max-content;
-  transform: translate(-50%, -50%);
+  inset-inline: 0;
+  text-align: center;
+  transform: translateY(-50%);
   font-size: inherit;
   letter-spacing: inherit;
   white-space: nowrap;
