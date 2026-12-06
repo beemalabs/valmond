@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import test from "node:test";
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { createLocalMediaStorage, createS3MediaStorage } from "./media-storage.mjs";
@@ -38,6 +39,32 @@ test("S3 media storage uploads, reads, and deletes private objects by stable key
   assert.equal(commands[0].input.ContentType, "image/webp");
   assert.ok(commands[1] instanceof GetObjectCommand);
   assert.ok(commands[2] instanceof DeleteObjectCommand);
+});
+
+test("R2 uploads omit the SDK's optional request checksum", async (context) => {
+  let uploadHeaders;
+  const server = createServer((req, res) => {
+    uploadHeaders = req.headers;
+    req.resume();
+    req.on("end", () => {
+      res.writeHead(200);
+      res.end();
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  context.after(() => new Promise((resolve) => server.close(resolve)));
+
+  const media = createS3MediaStorage({
+    endpoint: `http://127.0.0.1:${server.address().port}`,
+    bucket: "valmond-media",
+    accessKeyId: "test-key",
+    secretAccessKey: "test-secret",
+  });
+
+  await media.put({ id: "image-id", type: "image/png", bytes: Buffer.from([1, 2, 3]) });
+
+  assert.equal(uploadHeaders["x-amz-checksum-crc32"], undefined);
+  assert.equal(uploadHeaders["x-amz-sdk-checksum-algorithm"], undefined);
 });
 
 test("S3 media storage requires complete credentials", () => {

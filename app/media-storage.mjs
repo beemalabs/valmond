@@ -27,6 +27,8 @@ export function createS3MediaStorage({
     region,
     forcePathStyle: true,
     credentials: { accessKeyId, secretAccessKey },
+    // R2 rejects the SDK's optional checksum on single-part object uploads.
+    requestChecksumCalculation: "WHEN_REQUIRED",
   });
 
   return {
