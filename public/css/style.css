@@ -1489,14 +1489,8 @@ html:not(.js) :is(.collection-filters, .house-marquee__toggle, .shop-button, .he
 
 .drawer-buy:focus-visible { outline-color: var(--carbon); outline-offset: 3px; }
 .drawer-buy > :last-child { font-size: 1rem; letter-spacing: 0; }
-.drawer-buy--center {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  justify-items: center;
-}
-
-.drawer-buy--center > :first-child { grid-column: 2; }
-.drawer-buy--center > :last-child { grid-column: 3; justify-self: end; }
+.drawer-buy--center { justify-content: center; text-align: center; }
+.drawer-buy--center > :last-child { width: 100%; font-size: inherit; letter-spacing: inherit; }
 .drawer-buy[hidden] { display: none; }
 
 @media (hover: hover) {
