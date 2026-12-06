@@ -1509,9 +1509,13 @@ html:not(.js) :is(.collection-filters, .house-marquee__toggle, .shop-button, .he
 .piece__size-picker .size-picker__options { gap: .3rem; }
 .piece__size-picker .size-chip span { min-width: 2.2rem; min-height: 1.9rem; font-size: .68rem; }
 .piece__size-hint { margin: .75rem 0 0; color: var(--paper-ink-muted); font-size: .78rem; }
+.piece__unit-price { margin: .15rem 0 0; color: var(--paper-ink-muted); font-size: .68rem; }
 .piece__price, .drawer-total__price { font-family: var(--font-display); font-variant-numeric: tabular-nums; }
 .piece__price { font-size: 1.03rem; line-height: 1.1; }
 .piece__purchase { display: grid; justify-items: end; gap: .38rem; }
+.piece__quantity { display: grid; justify-items: end; gap: .18rem; color: var(--paper-ink-muted); font-size: .61rem; }
+.piece__quantity input { width: 3.8rem; min-height: 2rem; padding: .2rem .3rem; border: 1px solid var(--paper-rule); background: var(--paper); color: var(--carbon); font: inherit; font-size: .76rem; text-align: center; }
+.piece__quantity input[aria-invalid="true"], .drawer-quantity input[aria-invalid="true"] { border-color: var(--field-error); }
 
 .piece__add {
   min-height: 2.05rem;
@@ -1545,6 +1549,8 @@ html:not(.js) :is(.collection-filters, .house-marquee__toggle, .shop-button, .he
 .drawer-total { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
 .drawer-total .editorial-label { letter-spacing: .16em; }
 .drawer-total__price { font-size: 1.65rem; line-height: 1.1; }
+.drawer-quantity { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-block-end: .85rem; font-size: .76rem; }
+.drawer-quantity input { width: 4.5rem; min-height: 2.3rem; padding: .25rem .4rem; border: 1px solid var(--paper-rule); background: var(--paper); color: var(--carbon); font: inherit; text-align: center; }
 
 .drawer-buy {
   display: flex;

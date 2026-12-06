@@ -2,13 +2,45 @@ import React from "react";
 import { api, modelSource, storefrontSlug, worldSource } from "./api.js";
 
 const COLLECTION_PAGE_SIZE = 6;
+const MAX_ORDER_QUANTITY = 99;
 const DEFAULT_APPAREL_SIZES = ["XS", "S", "M", "L", "XL", "XXL"];
 const DEFAULT_FOOTWEAR_SIZES = Array.from({ length: 11 }, (_, index) => `EU ${index + 36}`);
+
+function validQuantity(value) {
+  const quantity = Number(value);
+  return Number.isInteger(quantity) && quantity >= 1 && quantity <= MAX_ORDER_QUANTITY
+    ? quantity
+    : null;
+}
+
+function normalizedQuantity(value) {
+  const quantity = Number(value);
+  if (!Number.isFinite(quantity)) return "1";
+  return String(Math.min(MAX_ORDER_QUANTITY, Math.max(1, Math.trunc(quantity))));
+}
 
 function productSizes(piece) {
   return Array.isArray(piece.sizes) && piece.sizes.length
     ? piece.sizes
     : piece.position === "feet" ? DEFAULT_FOOTWEAR_SIZES : DEFAULT_APPAREL_SIZES;
+}
+
+function mergeBagQuantities(bag, additions) {
+  const next = [...bag];
+  additions.forEach((addition) => {
+    const existingIndex = next.findIndex((item) =>
+      item.productKey === addition.productKey && item.size === addition.size
+    );
+    if (existingIndex < 0) {
+      next.push(addition);
+      return;
+    }
+    next[existingIndex] = {
+      ...next[existingIndex],
+      quantity: (next[existingIndex].quantity ?? 1) + addition.quantity,
+    };
+  });
+  return next;
 }
 
 function sizeSelectionKey(lookId, pieceIndex) {
@@ -44,6 +76,8 @@ export function Storefront({ initialSite = null, preview = false }) {
   const [drawerMode, setDrawerMode] = React.useState("look");
   const [bag, setBag] = React.useState([]);
   const [selectedSizes, setSelectedSizes] = React.useState({});
+  const [productQuantities, setProductQuantities] = React.useState({});
+  const [lookQuantities, setLookQuantities] = React.useState({});
   const [drawerNotice, setDrawerNotice] = React.useState("");
   const [newsletterMessage, setNewsletterMessage] = React.useState("");
   const bagDialog = React.useRef(null);
@@ -100,6 +134,7 @@ export function Storefront({ initialSite = null, preview = false }) {
 
   const looks = site?.draft?.looks ?? [];
   const look = looks[index] ?? looks[0];
+  const bagQuantity = bag.reduce((total, piece) => total + (piece.quantity ?? 1), 0);
   const selectLook = React.useCallback((position, direction = position > index ? 1 : -1) => {
     if (!looks[position] || position === index || transitionRef.current) return;
 
@@ -382,6 +417,8 @@ export function Storefront({ initialSite = null, preview = false }) {
       block: "start",
     });
   };
+  const lookQuantityValue = lookQuantities[look.id] ?? "1";
+  const lookQuantity = validQuantity(lookQuantityValue) ?? 1;
   const searchQuery = search.trim().toLowerCase();
   const searchResults = looks.flatMap((item, itemIndex) => {
     const lookFields = [item.title, item.word, item.gender, item.category, item.description];
@@ -450,46 +487,50 @@ export function Storefront({ initialSite = null, preview = false }) {
     setDrawerNotice("");
     setActiveDialog("bag");
   };
-  const toBagItem = (piece, size) => ({
+  const toBagItem = (piece, size, quantity, pieceIndex) => ({
     ...piece,
     size,
+    quantity,
+    productKey: sizeSelectionKey(look.id, pieceIndex),
     art: look.art,
     modelImage: look.modelImage,
     lookTitle: look.title,
     lookId: look.id,
   });
   const addPieceToBag = (piece, pieceIndex) => {
-    const size = selectedSizes[sizeSelectionKey(look.id, pieceIndex)];
-    if (!size) return;
-    setBag([...bag, toBagItem(piece, size)]);
-    setDrawerNotice(`${piece.name} added to your demo bag.`);
+    const key = sizeSelectionKey(look.id, pieceIndex);
+    const size = selectedSizes[key];
+    const quantity = validQuantity(productQuantities[key] ?? "1");
+    if (!size || !quantity) return;
+    setBag((current) => mergeBagQuantities(current, [toBagItem(piece, size, quantity, pieceIndex)]));
+    setDrawerNotice(`${quantity} × ${piece.name} added to your demo bag.`);
   };
   const removeBagItem = (itemIndex) => {
     const piece = bag[itemIndex];
     if (!piece) return;
     setBag(bag.filter((_, index) => index !== itemIndex));
-    setDrawerNotice(`${piece.name} removed from your demo bag.`);
+    setDrawerNotice(`${piece.quantity ?? 1} × ${piece.name} removed from your demo bag.`);
   };
   const addLookToBag = () => {
     const lookProducts = look.pieces.map((piece, pieceIndex) => ({
       piece,
+      pieceIndex,
       size: selectedSizes[sizeSelectionKey(look.id, pieceIndex)],
     }));
     if (lookProducts.some(({ size }) => !size)) {
       setDrawerNotice("Choose a size for each piece before adding the full look.");
       return;
     }
-    const additions = lookProducts
-      .filter(({ piece, size }) => !bag.some((item) =>
-        item.lookId === look.id && item.name === piece.name && item.size === size
-      ))
-      .map(({ piece, size }) => toBagItem(piece, size));
-    if (!additions.length) {
-      setDrawerNotice("All pieces from this look are already in your demo bag.");
+    const quantity = validQuantity(lookQuantityValue);
+    if (!quantity) {
+      setDrawerNotice(`Enter a quantity from 1 to ${MAX_ORDER_QUANTITY} for the full look.`);
       return;
     }
-    setBag([...bag, ...additions]);
-    setDrawerNotice(`${additions.length} pieces added to your demo bag.`);
+    const additions = lookProducts.map(({ piece, pieceIndex, size }) =>
+      toBagItem(piece, size, quantity, pieceIndex)
+    );
+    setBag((current) => mergeBagQuantities(current, additions));
+    setDrawerNotice(`${quantity} full look${quantity === 1 ? "" : "s"} added to your demo bag.`);
   };
   const startCheckout = () => setDrawerNotice("Online checkout is not configured yet.");
   const closeDialog = () => setActiveDialog("");
@@ -502,7 +543,14 @@ export function Storefront({ initialSite = null, preview = false }) {
     closeDialog();
     document.querySelector("#runway")?.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth" });
   };
-  const bagProducts = <ul className="piece-list" aria-label="Products in your bag">{bag.map((piece, itemIndex) => <li className="piece" key={`${piece.lookId}-${piece.name}-${itemIndex}`}><span className="piece__photo" data-position={piece.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(piece, "png")}")` }} /><div><h3 className="piece__title">{piece.name}</h3><p className="piece__detail">{piece.lookTitle} · Size {piece.size}</p></div><div className="piece__purchase"><span className="piece__price">{money(piece.price)}</span><button className="piece__add" type="button" aria-label={`Remove ${piece.name}, size ${piece.size}, from bag`} onClick={() => removeBagItem(itemIndex)}>Remove</button></div></li>)}</ul>;
+  const bagProducts = <ul className="piece-list" aria-label="Products in your bag">{bag.map((piece, itemIndex) => {
+    const quantity = piece.quantity ?? 1;
+    return <li className="piece" key={`${piece.productKey ?? piece.lookId}-${piece.name}-${piece.size}-${itemIndex}`}>
+      <span className="piece__photo" data-position={piece.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(piece, "png")}")` }} />
+      <div><h3 className="piece__title">{piece.name}</h3><p className="piece__detail">{piece.lookTitle} · Size {piece.size} · Qty {quantity}</p><p className="piece__unit-price">{money(piece.price)} each</p></div>
+      <div className="piece__purchase"><span className="piece__price">{money(piece.price * quantity)}</span><button className="piece__add" type="button" aria-label={`Remove ${quantity} ${piece.name}, size ${piece.size}, from bag`} onClick={() => removeBagItem(itemIndex)}>Remove</button></div>
+    </li>;
+  })}</ul>;
 
   return <>
     {preview && <div className="preview-banner"><span>Draft preview — only you can see this</span><a className="button quiet" href={`/editor?panel=${encodeURIComponent(new URLSearchParams(window.location.search).get("panel") ?? "settings")}`}>Back to editor</a></div>}
@@ -519,9 +567,9 @@ export function Storefront({ initialSite = null, preview = false }) {
         <button className="header-action" type="button" aria-label="Search" onClick={() => setActiveDialog("search")}>
           <Icon><circle cx="10.75" cy="10.75" r="5.75" /><path d="m15 15 4.25 4.25" /></Icon><span className="header-action__label">Search</span>
         </button>
-        <button className="header-action" type="button" aria-label={`Shopping bag, ${bag.length} product${bag.length === 1 ? "" : "s"}`} onClick={openShoppingBag}>
+        <button className="header-action" type="button" aria-label={`Shopping bag, ${bagQuantity} product${bagQuantity === 1 ? "" : "s"}`} onClick={openShoppingBag}>
           <Icon><path d="M5 8.5h14l1.15 12H3.85L5 8.5Z" /><path d="M9 9V6a3 3 0 0 1 6 0v3" /></Icon>
-          <span className="header-action__label">Bag</span><span className="bag-count" aria-hidden="true">{bag.length}</span>
+          <span className="header-action__label">Bag</span><span className="bag-count" aria-hidden="true">{bagQuantity}</span>
         </button>
       </div>
     </header>
@@ -668,7 +716,7 @@ export function Storefront({ initialSite = null, preview = false }) {
     </div></footer>
 
     <dialog className="overlay drawer" ref={bagDialog} onClose={() => setActiveDialog((current) => current === "bag" ? "" : current)} aria-labelledby="drawer-title">
-      <header className="dialog-heading"><div><p className="editorial-label">{drawerMode === "bag" ? `${bag.length} product${bag.length === 1 ? "" : "s"}` : look.title}</p><h2 className="dialog-title" id="drawer-title">{drawerMode === "bag" ? "Your bag" : "Shop the look"}</h2></div>
+      <header className="dialog-heading"><div><p className="editorial-label">{drawerMode === "bag" ? `${bagQuantity} product${bagQuantity === 1 ? "" : "s"}` : look.title}</p><h2 className="dialog-title" id="drawer-title">{drawerMode === "bag" ? "Your bag" : "Shop the look"}</h2></div>
         <button className="dialog-close" type="button" onClick={closeDialog} aria-label="Close drawer"><Icon><path d="m6 6 12 12M18 6 6 18" /></Icon></button>
       </header>
       <div className="drawer__body">
@@ -678,12 +726,13 @@ export function Storefront({ initialSite = null, preview = false }) {
               ? <ul className="piece-list" aria-label="Products in this look">{look.pieces.map((piece, pieceIndex) => {
                 const sizeKey = sizeSelectionKey(look.id, pieceIndex);
                 const selectedSize = selectedSizes[sizeKey] ?? "";
-                const bagItemIndex = bag.findIndex((item) =>
-                  item.lookId === look.id && item.name === piece.name && item.size === selectedSize
-                );
-                const bagButtonLabel = bagItemIndex < 0
-                  ? (selectedSize ? `Add ${piece.name}, size ${selectedSize}, to bag` : `Choose a size for ${piece.name} before adding`)
-                  : `Remove ${piece.name}, size ${selectedSize}, from bag`;
+                const quantityValue = productQuantities[sizeKey] ?? "1";
+                const quantity = validQuantity(quantityValue);
+                const bagButtonLabel = !selectedSize
+                  ? `Choose a size for ${piece.name} before adding`
+                  : quantity
+                    ? `Add ${quantity} ${piece.name}, size ${selectedSize}, to bag`
+                    : `Enter a quantity from 1 to ${MAX_ORDER_QUANTITY} for ${piece.name}`;
                 return <li className="piece" key={`${piece.name}-${pieceIndex}`}>
                   <span className="piece__photo" data-position={piece.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(look, "png")}")` }} />
                   <div><h3 className="piece__title">{piece.name}</h3><p className="piece__detail">{piece.material}</p>
@@ -703,20 +752,54 @@ export function Storefront({ initialSite = null, preview = false }) {
                     </fieldset>
                   </div>
                   <div className="piece__purchase"><span className="piece__price">{money(piece.price)}</span>
-                    <button className="piece__add" type="button" aria-label={bagButtonLabel} disabled={!selectedSize} onClick={() => bagItemIndex < 0 ? addPieceToBag(piece, pieceIndex) : removeBagItem(bagItemIndex)}>{bagItemIndex < 0 ? "Add" : "Remove"}</button>
+                    <label className="piece__quantity"><span>Qty (1–99)</span><input
+                      type="number"
+                      min="1"
+                      max={MAX_ORDER_QUANTITY}
+                      step="1"
+                      value={quantityValue}
+                      aria-label={`Quantity for ${piece.name}`}
+                      aria-invalid={quantity ? undefined : "true"}
+                      onChange={(event) => {
+                        const value = event.currentTarget.value;
+                        setProductQuantities((current) => ({ ...current, [sizeKey]: value }));
+                      }}
+                      onBlur={(event) => {
+                        const value = normalizedQuantity(event.currentTarget.value);
+                        setProductQuantities((current) => ({ ...current, [sizeKey]: value }));
+                      }}
+                    /></label>
+                    <button className="piece__add" type="button" aria-label={bagButtonLabel} disabled={!selectedSize || !quantity} onClick={() => addPieceToBag(piece, pieceIndex)}>Add</button>
                   </div>
                 </li>;
               })}</ul>
               : <p className="bag-empty" role="status">There are no products in this look yet.</p>}
             {look.pieces.length > 0 && <p className="piece__size-hint">Choose a size for each piece to add the full look.</p>}
           </div>
-          {bag.length > 0 && <div className="drawer__bag"><p className="bag-empty">{bag.length} product{bag.length === 1 ? "" : "s"} in your bag.</p>{bagProducts}</div>}
+          {bag.length > 0 && <div className="drawer__bag"><p className="bag-empty">{bagQuantity} product{bagQuantity === 1 ? "" : "s"} in your bag.</p>{bagProducts}</div>}
         </> : bag.length > 0
-          ? <div className="drawer__bag"><p className="bag-empty">{bag.length} product{bag.length === 1 ? "" : "s"} in your bag.</p>{bagProducts}</div>
+          ? <div className="drawer__bag"><p className="bag-empty">{bagQuantity} product{bagQuantity === 1 ? "" : "s"} in your bag.</p>{bagProducts}</div>
           : <p className="bag-empty" role="status">No products in the bag yet.</p>}
       </div>
       {((drawerMode === "look" && look.pieces.length > 0) || (drawerMode === "bag" && bag.length > 0) || drawerNotice) && <footer className="drawer__footer"><p className={`drawer-toast${drawerNotice ? " is-visible" : ""}`} role="status">{drawerNotice}</p>
-        {((drawerMode === "look" && look.pieces.length > 0) || (drawerMode === "bag" && bag.length > 0)) && <div className="drawer-total"><span className="editorial-label">{drawerMode === "bag" ? "Bag total" : "Full look"}</span><span className="drawer-total__price">{money(drawerMode === "bag" ? bag.reduce((sum, piece) => sum + piece.price, 0) : look.pieces.reduce((sum, piece) => sum + piece.price, 0))}</span></div>}
+        {drawerMode === "look" && look.pieces.length > 0 && <label className="drawer-quantity"><span>Full look quantity (1–99)</span><input
+          type="number"
+          min="1"
+          max={MAX_ORDER_QUANTITY}
+          step="1"
+          value={lookQuantityValue}
+          aria-label="Quantity for the full look"
+          aria-invalid={validQuantity(lookQuantityValue) ? undefined : "true"}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            setLookQuantities((current) => ({ ...current, [look.id]: value }));
+          }}
+          onBlur={(event) => {
+            const value = normalizedQuantity(event.currentTarget.value);
+            setLookQuantities((current) => ({ ...current, [look.id]: value }));
+          }}
+        /></label>}
+        {((drawerMode === "look" && look.pieces.length > 0) || (drawerMode === "bag" && bag.length > 0)) && <div className="drawer-total"><span className="editorial-label">{drawerMode === "bag" ? "Bag total" : `Full look × ${lookQuantity}`}</span><span className="drawer-total__price">{money(drawerMode === "bag" ? bag.reduce((sum, piece) => sum + piece.price * (piece.quantity ?? 1), 0) : look.pieces.reduce((sum, piece) => sum + piece.price, 0) * lookQuantity)}</span></div>}
         {drawerMode === "look" && look.pieces.length > 0 && <button id="add-full-look" className="drawer-buy" type="button" onClick={addLookToBag}><span>Add the full look</span><span aria-hidden="true">→</span></button>}
         {drawerMode === "bag" && bag.length > 0 && <button className="drawer-buy drawer-buy--center" type="button" onClick={startCheckout}><span className="drawer-buy__label">Checkout</span></button>}
       </footer>}
