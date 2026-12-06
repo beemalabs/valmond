@@ -596,9 +596,11 @@ export function Storefront({ initialSite = null, preview = false }) {
               Showing {firstVisibleLook}–{lastVisibleLook} of {filteredLooks.length} looks
             </p>
             <nav className="collection-pagination__controls" aria-label="Collection pages" aria-controls="collection-grid">
+              <button className="collection-pagination__button" type="button" aria-label="Go to first collection page" disabled={currentPage === 1} onClick={() => changeCollectionPage(1)}>First</button>
               <button className="collection-pagination__button" type="button" disabled={currentPage === 1} onClick={() => changeCollectionPage(currentPage - 1)}>Previous</button>
               <span className="collection-pagination__page" aria-current="page">Page {currentPage} of {pageCount}</span>
               <button className="collection-pagination__button" type="button" disabled={currentPage === pageCount} onClick={() => changeCollectionPage(currentPage + 1)}>Next</button>
+              <button className="collection-pagination__button" type="button" aria-label="Go to last collection page" disabled={currentPage === pageCount} onClick={() => changeCollectionPage(pageCount)}>Last</button>
             </nav>
           </div>}
         </div>
