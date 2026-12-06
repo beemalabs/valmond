@@ -1241,9 +1241,7 @@ button { font: inherit; }
 
 .site-footer__fine-print small { font-size: .69rem; letter-spacing: .1em; }
 
-html.has-overlay { overflow-y: hidden; scrollbar-gutter: auto; }
-.has-overlay body { padding-inline-end: var(--overlay-gutter); }
-.has-overlay .site-header { inset-inline-end: var(--overlay-gutter); }
+html.has-overlay { overflow-y: hidden; overscroll-behavior: none; }
 
 html:not(.js) :is(.collection-filters, .house-marquee__toggle, .shop-button, .header-action, [data-open-bag]) { display: none; }
 

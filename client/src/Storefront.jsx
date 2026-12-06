@@ -63,6 +63,12 @@ export function Storefront({ initialSite = null, preview = false }) {
     }
   }, [activeDialog]);
 
+  React.useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("has-overlay", Boolean(activeDialog));
+    return () => root.classList.remove("has-overlay");
+  }, [activeDialog]);
+
   const looks = site?.draft?.looks ?? [];
   const look = looks[index] ?? looks[0];
   const selectLook = React.useCallback((position, direction = position > index ? 1 : -1) => {
