@@ -20,6 +20,22 @@ const lookFields = [
   { name: "description", label: "Look description", max: 280, multiline: true },
 ];
 
+function wordColorControls(value) {
+  const match = /^rgba\(\s*(\d{1,3}),\s*(\d{1,3}),\s*(\d{1,3}),\s*((?:0?\.\d+)|0|1(?:\.0+)?)\s*\)$/i.exec(value ?? "");
+  if (!match) return { color: "#ffffff", opacity: 100 };
+  const channels = match.slice(1, 4).map(Number);
+  if (channels.some((channel) => channel > 255)) return { color: "#ffffff", opacity: 100 };
+  return {
+    color: `#${channels.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`,
+    opacity: Math.round(Number(match[4]) * 100),
+  };
+}
+
+function wordColorValue(color, opacity) {
+  const channels = [1, 3, 5].map((index) => Number.parseInt(color.slice(index, index + 2), 16));
+  return `rgba(${channels.join(", ")}, ${opacity / 100})`;
+}
+
 function Field({ field, value, error, required = true }) {
   const id = `field-${field.name}`;
   const invalid = error?.field === field.name;
@@ -72,6 +88,7 @@ function Artwork({
   showWord = false,
   modelPreview,
   worldPreview,
+  wordColor,
   resetModel = false,
   resetWorld = false,
 }) {
@@ -79,7 +96,7 @@ function Artwork({
   const worldLook = resetWorld ? { ...look, worldImage: null } : look;
   return <span className={showWord ? "look-art look-art--large" : "look-thumb"} aria-hidden="true">
     <img className="art-world" src={worldPreview ?? worldSource(worldLook, true)} alt="" />
-    {showWord && <span className="art-word" style={{ "--art-word": look.word_c }}>{look.word}</span>}
+    {showWord && <span className="art-word" style={{ "--art-word": wordColor ?? look.word_c }}>{look.word}</span>}
     <img className="art-model" src={modelPreview ?? modelSource(modelLook)} alt="" />
   </span>;
 }
@@ -136,6 +153,7 @@ export function Editor() {
   const [imageFiles, setImageFiles] = React.useState({});
   const [imagePreviews, setImagePreviews] = React.useState({});
   const [resetImages, setResetImages] = React.useState({});
+  const [wordColorEdit, setWordColorEdit] = React.useState(null);
 
   React.useEffect(() => {
     const stylesheet = document.createElement("link");
@@ -163,7 +181,8 @@ export function Editor() {
   React.useEffect(() => {
     setImageFiles({});
     setResetImages({});
-  }, [selectedPanel]);
+    setWordColorEdit(null);
+  }, [selectedPanel, site?.draft_version]);
 
   const loadSession = React.useCallback(() => {
     setAuthenticated(null);
@@ -199,6 +218,7 @@ export function Editor() {
       setSelectedPanel(result.selectedPanel);
       setImageFiles({});
       setResetImages({});
+      setWordColorEdit(null);
       const params = new URLSearchParams({ panel: result.selectedPanel });
       window.history.replaceState({}, "", `/editor?${params}`);
       setNotice(result.notice);
@@ -233,6 +253,8 @@ export function Editor() {
   const draft = site.draft;
   const selectedLook = draft.looks.find((look) => look.id === selectedPanel);
   const isSettings = selectedPanel === "settings" || !selectedLook;
+  const savedWordColor = selectedLook ? wordColorControls(selectedLook.word_c) : null;
+  const currentWordColor = wordColorEdit ?? savedWordColor;
   const status = !site.published ? "Unpublished"
     : site.published_version === site.draft_version ? "Published" : "Unpublished changes";
 
@@ -288,12 +310,28 @@ export function Editor() {
               <button className="button danger" type="submit" name="intent" value="delete-look" data-confirm-delete="look" formNoValidate disabled={busy || draft.looks.length === 1}>Delete look</button>
             </div></div>
             {draft.looks.length === 1 && <p className="field-hint">At least one runway look must remain.</p>}
-            <div className="look-layout"><div className="field-grid">{lookFields.map((field) => <Field key={field.name} field={field} value={selectedLook[field.name]} error={error} />)}</div>
+            <div className="look-layout"><div className="field-grid">{lookFields.map((field) => <Field key={field.name} field={field} value={selectedLook[field.name]} error={error} />)}
+              <label className="field" htmlFor="field-wordColor"><span>Runway word color</span>
+                <input id="field-wordColor" name="wordColor" type="color" value={currentWordColor.color} aria-invalid={error?.field === "wordColor" ? "true" : undefined} onChange={(event) => {
+                  const color = event.currentTarget.value;
+                  setWordColorEdit((current) => ({ color, opacity: current?.opacity ?? savedWordColor.opacity }));
+                }} />
+                {error?.field === "wordColor" && <span className="field-error">{error.message}</span>}
+              </label>
+              <label className="field" htmlFor="field-wordOpacity"><span>Blend with backdrop ({currentWordColor.opacity}%)</span>
+                <input id="field-wordOpacity" name="wordOpacity" type="range" min="0" max="100" step="1" value={currentWordColor.opacity} aria-invalid={error?.field === "wordOpacity" ? "true" : undefined} onChange={(event) => {
+                  const opacity = Number(event.currentTarget.value);
+                  setWordColorEdit((current) => ({ color: current?.color ?? savedWordColor.color, opacity }));
+                }} />
+                {error?.field === "wordOpacity" && <span className="field-error">{error.message}</span>}
+              </label>
+            </div>
               <Artwork
                 look={selectedLook}
                 showWord
                 modelPreview={imagePreviews.modelImage}
                 worldPreview={imagePreviews.worldImage}
+                wordColor={wordColorValue(currentWordColor.color, currentWordColor.opacity)}
                 resetModel={resetImages.modelImage}
                 resetWorld={resetImages.worldImage}
               />

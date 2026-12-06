@@ -75,3 +75,12 @@ test("R2 uploads omit the SDK's optional request checksum", async (context) => {
 test("S3 media storage requires complete credentials", () => {
   assert.throws(() => createS3MediaStorage({ endpoint: "https://example.invalid" }), /R2_ENDPOINT/);
 });
+
+test("S3 media storage rejects an invalid-length R2 access key ID", () => {
+  assert.throws(() => createS3MediaStorage({
+    endpoint: "https://account.r2.cloudflarestorage.com",
+    bucket: "valmond-media",
+    accessKeyId: "123456789012345",
+    secretAccessKey: "test-secret",
+  }), /32-character S3 Access Key ID/);
+});

@@ -55,6 +55,21 @@ function updateText(target, fields, form) {
   }
 }
 
+function updateWordColor(look, form) {
+  const color = form.get("wordColor");
+  const opacity = form.get("wordOpacity");
+  if (color === null && opacity === null) return;
+  if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) {
+    throw new FormError("Choose a valid runway word color.", "wordColor");
+  }
+  if (typeof opacity !== "string" || !/^(?:0|[1-9]\d?|100)$/.test(opacity)) {
+    throw new FormError("Choose a blend level between 0 and 100.", "wordOpacity");
+  }
+
+  const channels = [1, 3, 5].map((index) => Number.parseInt(color.slice(index, index + 2), 16));
+  look.word_c = `rgba(${channels.join(", ")}, ${Number(opacity) / 100})`;
+}
+
 function imageType(bytes) {
   if (bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return "image/png";
   if (bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255]))) return "image/jpeg";
@@ -200,6 +215,7 @@ export async function editDraft(draft, panel, form, intent) {
   const index = draft.looks.findIndex((look) => look.id === panel);
   const look = draft.looks[index];
   updateText(look, lookFields, form);
+  updateWordColor(look, form);
   updateProducts(look, form);
   const product = intent === addProductIntent ? newProduct(form) : null;
   const images = [];

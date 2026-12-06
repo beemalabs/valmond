@@ -7,6 +7,8 @@ import { FormError } from "../validation.mjs";
 function lookForm(look) {
   const form = new FormData();
   for (const field of lookFields) form.set(field.name, look[field.name]);
+  form.set("wordColor", "#e8dac6");
+  form.set("wordOpacity", "79");
   for (const [index, piece] of look.pieces.entries()) {
     form.set(`product-${index}-name`, piece.name);
     form.set(`product-${index}-material`, piece.material);
@@ -108,6 +110,36 @@ test("merchants can edit product details and Shopify IDs", async () => {
   assert.equal(look.pieces[0].material, "Recycled nylon");
   assert.equal(look.pieces[0].price, 915.25);
   assert.equal(look.pieces[0].shopifyProductId, "gid://shopify/Product/987654321");
+});
+
+test("merchants can change runway word color and blend level", async () => {
+  const draft = structuredClone(starter);
+  const look = draft.looks[0];
+  const form = lookForm(look);
+  form.set("wordColor", "#123456");
+  form.set("wordOpacity", "42");
+
+  await editDraft(draft, look.id, form, "save");
+
+  assert.equal(look.word_c, "rgba(18, 52, 86, 0.42)");
+});
+
+test("runway word color rejects invalid color and opacity values", async () => {
+  const draft = structuredClone(starter);
+  const look = draft.looks[0];
+  const form = lookForm(look);
+  form.set("wordColor", "red; background:url(https://example.invalid)");
+  await assert.rejects(
+    editDraft(draft, look.id, form, "save"),
+    (error) => error instanceof FormError && error.field === "wordColor",
+  );
+
+  const invalidOpacityForm = lookForm(look);
+  invalidOpacityForm.set("wordOpacity", "101");
+  await assert.rejects(
+    editDraft(draft, look.id, invalidOpacityForm, "save"),
+    (error) => error instanceof FormError && error.field === "wordOpacity",
+  );
 });
 
 test("merchants can delete a product from a look", async () => {

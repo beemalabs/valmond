@@ -20,6 +20,9 @@ export function createS3MediaStorage({
   if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) {
     throw new Error("Set R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID, and R2_SECRET_ACCESS_KEY.");
   }
+  if (accessKeyId.length !== 32) {
+    throw new Error("R2_ACCESS_KEY_ID must be the 32-character S3 Access Key ID created for your Cloudflare R2 bucket.");
+  }
 
   const endpointUrl = new URL(endpoint);
   if (endpointUrl.search || endpointUrl.hash) {

@@ -381,6 +381,8 @@ h2 { font-size: 1.85rem; }
 .field textarea { min-block-size: 5.25rem; resize: vertical; }
 
 .field input[type="file"] { padding: .35rem; }
+.field input[type="color"] { padding: .2rem; cursor: pointer; }
+.field input[type="range"] { padding-inline: 0; accent-color: var(--action); }
 
 .field input::file-selector-button {
   margin-inline-end: .5rem;
