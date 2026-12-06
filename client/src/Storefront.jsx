@@ -319,9 +319,43 @@ export function Storefront({ initialSite = null, preview = false }) {
     .filter(({ item }) => filter === "all" || item.gender.toLowerCase() === filter)
     .filter(({ item }) => {
       const query = search.trim().toLowerCase();
-      return !query || [item.title, item.word, item.category, ...item.pieces.map((piece) => piece.name)]
+      const searchableFields = [
+        item.title,
+        item.word,
+        item.gender,
+        item.category,
+        item.description,
+        ...item.pieces.flatMap((piece) => [piece.name, piece.material, piece.price, money(piece.price)]),
+      ];
+      return !query || searchableFields
         .join(" ").toLowerCase().includes(query);
     });
+  const searchQuery = search.trim().toLowerCase();
+  const searchResults = looks.flatMap((item, itemIndex) => {
+    const lookFields = [item.title, item.word, item.gender, item.category, item.description];
+    const results = [];
+
+    if (!searchQuery || lookFields.join(" ").toLowerCase().includes(searchQuery)) {
+      results.push({ type: "look", item, itemIndex, key: `look-${item.id}` });
+    }
+
+    if (searchQuery) {
+      item.pieces.forEach((piece, pieceIndex) => {
+        const productFields = [piece.name, piece.material, piece.price, money(piece.price)];
+        if (productFields.join(" ").toLowerCase().includes(searchQuery)) {
+          results.push({
+            type: "product",
+            item,
+            itemIndex,
+            piece,
+            key: `product-${item.id}-${pieceIndex}`,
+          });
+        }
+      });
+    }
+
+    return results;
+  });
   const outgoingLook = transition ? looks[transition.from] : null;
   const renderWorld = (item, className, key) => <div className={className} key={key}>
     <picture className="world__media">
@@ -366,6 +400,15 @@ export function Storefront({ initialSite = null, preview = false }) {
     setDrawerNotice(`${look.pieces.length} pieces added to your demo bag.`);
   };
   const closeDialog = () => setActiveDialog("");
+  const handleSearchResult = (result) => {
+    selectLook(result.itemIndex);
+    if (result.type === "product") {
+      openBag();
+      return;
+    }
+    closeDialog();
+    document.querySelector("#runway")?.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth" });
+  };
 
   return <>
     {preview && <div className="preview-banner"><span>Draft preview — only you can see this</span><a className="button quiet" href={`/editor?panel=${encodeURIComponent(new URLSearchParams(window.location.search).get("panel") ?? "settings")}`}>Back to editor</a></div>}
@@ -533,9 +576,9 @@ export function Storefront({ initialSite = null, preview = false }) {
 
     <dialog className="overlay search-dialog" ref={searchDialog} onClose={() => setActiveDialog((current) => current === "search" ? "" : current)} aria-labelledby="search-title">
       <div className="dialog-heading"><h2 className="dialog-title" id="search-title">Search the collection</h2><button className="dialog-close" type="button" onClick={closeDialog} aria-label="Close search"><Icon><path d="m6 6 12 12M18 6 6 18" /></Icon></button></div>
-      <form className="search-form" role="search" onSubmit={(event) => event.preventDefault()}><label className="visually-hidden" htmlFor="search-query">Search the collection</label><input id="search-query" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Look, fabric or piece" autoComplete="off" autoFocus /></form>
-      {!filteredLooks.length && <p className="search-empty" role="status">No looks match this search.</p>}
-      <ul className="search-results" aria-label="Matching looks">{filteredLooks.map(({ item, itemIndex }) => <li key={item.id}><a href="#runway" onClick={() => { selectLook(itemIndex); closeDialog(); document.querySelector("#runway")?.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth" }); }}><span className="search-results__number">{String(itemIndex + 1).padStart(2, "0")}</span><span>{item.title}</span><span>{item.word}</span></a></li>)}</ul>
+      <form className="search-form" role="search" onSubmit={(event) => event.preventDefault()}><label className="visually-hidden" htmlFor="search-query">Search the collection</label><input id="search-query" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search looks, products, materials…" autoComplete="off" autoFocus /></form>
+      {!searchResults.length && <p className="search-empty" role="status">No looks or products match this search.</p>}
+      <ul className="search-results" aria-label="Matching looks and products">{searchResults.map((result, resultIndex) => <li key={result.key}><a href="#runway" onClick={() => handleSearchResult(result)}><span className="search-results__number">{String(resultIndex + 1).padStart(2, "0")}</span><span className="search-results__content"><span className="search-results__title">{result.type === "product" ? result.piece.name : result.item.title}</span><span className="search-results__detail">{result.type === "product" ? `${result.piece.material} · ${money(result.piece.price)} · ${result.item.title}` : `${result.item.gender} · ${result.item.category}`}</span></span><span className="search-results__type">{result.type}</span></a></li>)}</ul>
     </dialog>
   </>;
 }
