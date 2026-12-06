@@ -12,7 +12,7 @@ test("editor JSON API authenticates, publishes drafts, and exposes published sto
   const directory = mkdtempSync(join(tmpdir(), "valmond-http-"));
   const store = openStore(directory);
   const password = "test-password-long-enough";
-  assert.equal(store.provision("valmond", "merchant@example.com", await hashPassword(password)), true);
+  assert.equal(await store.provision("valmond", "merchant@example.com", await hashPassword(password)), true);
 
   const server = createServer(createRequestHandler({
     publicRoot: new URL("../../public/", import.meta.url),
@@ -71,4 +71,48 @@ test("editor JSON API authenticates, publishes drafts, and exposes published sto
   const storefront = await request("/api/storefront/valmond");
   assert.equal(storefront.status, 200);
   assert.equal((await storefront.json()).brand, "Updated Maison");
+
+  const look = result.draft.looks[0];
+  const imageForm = new FormData();
+  imageForm.set("panel", look.id);
+  imageForm.set("version", String(result.draft_version));
+  imageForm.set("intent", "save");
+  for (const field of ["title", "word", "gender", "category", "description"]) {
+    imageForm.set(field, look[field]);
+  }
+  look.pieces.forEach((piece, index) => {
+    imageForm.set(`product-${index}-name`, piece.name);
+    imageForm.set(`product-${index}-material`, piece.material);
+    imageForm.set(`product-${index}-price`, String(piece.price));
+    imageForm.set(`product-${index}-id`, piece.shopifyProductId ?? "");
+  });
+  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  imageForm.set("modelImage", new File([png], "model.png", { type: "image/png" }));
+  imageForm.set("worldImage", new File([png], "world.png", { type: "image/png" }));
+  const saveImages = await request("/api/editor/save", {
+    method: "POST",
+    headers: { Origin: origin, Cookie: cookie },
+    body: imageForm,
+  });
+  assert.equal(saveImages.status, 200);
+  const withImages = await saveImages.json();
+  const modelImagePath = `/media/${withImages.draft.looks[0].modelImage}`;
+  assert.equal((await request(modelImagePath)).status, 404);
+  const privateImage = await request(modelImagePath, { headers: { Cookie: cookie } });
+  assert.equal(privateImage.status, 200);
+  assert.deepEqual(Buffer.from(await privateImage.arrayBuffer()), png);
+
+  const publishImages = new FormData();
+  for (const [key, value] of imageForm.entries()) {
+    if (key !== "modelImage" && key !== "worldImage") publishImages.set(key, value);
+  }
+  publishImages.set("version", String(withImages.draft_version));
+  publishImages.set("intent", "publish");
+  const republish = await request("/api/editor/save", {
+    method: "POST",
+    headers: { Origin: origin, Cookie: cookie },
+    body: publishImages,
+  });
+  assert.equal(republish.status, 200);
+  assert.equal((await request(modelImagePath)).status, 200);
 });

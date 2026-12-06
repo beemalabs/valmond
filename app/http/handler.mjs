@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 import { editDraft, imageLimit, selectPanel } from "../editor/draft.mjs";
+import { createLocalMediaStorage } from "../media-storage.mjs";
 import { FormError, isEmail, isSlug } from "../validation.mjs";
 import { passwordMatches, sessionAge } from "../db/store.mjs";
 
@@ -15,7 +16,7 @@ const mediaRoute = /^\/media\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[
 const validIntents = new Set(["save", "preview", "publish", "earlier", "later", "add-look", "delete-look", "add-product", "delete-product"]);
 const signInPeriod = 10 * 60 * 1000;
 
-export function createRequestHandler({ publicRoot, clientRoot, store, publicOrigin }) {
+export function createRequestHandler({ publicRoot, clientRoot, store, publicOrigin, mediaStorage = createLocalMediaStorage() }) {
   const signInAttempts = new Map();
   const cookieSuffix = `Path=/; HttpOnly; SameSite=Lax${publicOrigin?.startsWith("https:") ? "; Secure" : ""}`;
   const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
@@ -137,12 +138,12 @@ export function createRequestHandler({ publicRoot, clientRoot, store, publicOrig
         error: { message: "Too many sign-in attempts. Try again in a few minutes." },
       }, { headers: { "Retry-After": "600" } });
     }
-    const merchant = store.merchant(email);
+    const merchant = await store.merchant(email);
     if (!await passwordMatches(password, merchant?.password_hash)) return invalid();
 
     signInAttempts.delete(key);
-    store.deleteSession(sessionToken(req));
-    const token = store.createSession(merchant.slug);
+    await store.deleteSession(sessionToken(req));
+    const token = await store.createSession(merchant.slug);
     return sendJson(req, res, 200, { ok: true }, {
       headers: { "Set-Cookie": `valmond_session=${token}; Max-Age=${sessionAge}; ${cookieSuffix}` },
     });
@@ -150,7 +151,7 @@ export function createRequestHandler({ publicRoot, clientRoot, store, publicOrig
 
   async function apiSave(req, res, slug) {
     const form = await readForm(req, 2 * imageLimit + 65536);
-    const site = store.site(slug);
+    const site = await store.site(slug);
     const draft = JSON.parse(site.draft);
     const panel = form.get("panel");
     const version = Number(form.get("version"));
@@ -171,17 +172,53 @@ export function createRequestHandler({ publicRoot, clientRoot, store, publicOrig
 
     try {
       const images = await editDraft(draft, panel, form, intent);
-      if (!store.save(slug, version, draft, images, intent === "publish")) {
+      const uploaded = [];
+      let result;
+      try {
+        if (mediaStorage.external) {
+          for (const image of images) {
+            await mediaStorage.put(image);
+            uploaded.push(`media/${image.id}`);
+          }
+        }
+        result = await store.save(slug, version, draft, images, intent === "publish");
+      } catch (error) {
+        for (const key of uploaded) {
+          try {
+            await mediaStorage.delete(key);
+          } catch (cleanupError) {
+            console.error(`Could not remove incomplete media upload ${key}.`, cleanupError);
+          }
+        }
+        throw error;
+      }
+      if (!result.saved) {
+        for (const key of uploaded) {
+          try {
+            await mediaStorage.delete(key);
+          } catch (cleanupError) {
+            console.error(`Could not remove conflicted media upload ${key}.`, cleanupError);
+          }
+        }
         return sendJson(req, res, 409, {
           error: { message: "The draft changed. Reload the latest version and try again." },
         });
+      }
+      if (mediaStorage.external) {
+        for (const key of result.removedImages) {
+          try {
+            await mediaStorage.delete(key);
+          } catch (cleanupError) {
+            console.error(`Could not remove unused media object ${key}.`, cleanupError);
+          }
+        }
       }
     } catch (error) {
       if (!(error instanceof FormError)) throw error;
       return sendJson(req, res, error.status, { error: { message: error.message, field: error.field } });
     }
 
-    const savedSite = store.site(slug);
+    const savedSite = await store.site(slug);
     let selectedPanel = panel;
     if (destination) selectedPanel = destination;
     else if (intent === "add-look") selectedPanel = draft.looks.at(-1).id;
@@ -197,28 +234,28 @@ export function createRequestHandler({ publicRoot, clientRoot, store, publicOrig
     const { pathname } = url;
     const storefront = /^\/api\/storefront\/([a-z0-9-]+)\/?$/.exec(pathname);
     if (req.method === "GET" && storefront) {
-      const content = store.published(storefront[1]);
+      const content = await store.published(storefront[1]);
       if (!isSlug(storefront[1]) || !content) {
         return sendJson(req, res, 404, { error: { message: "This storefront is unavailable." } });
       }
       return sendJson(req, res, 200, JSON.parse(content), { cache: "public, no-cache" });
     }
     if (req.method === "GET" && pathname === "/api/editor/session") {
-      const slug = store.sessionSite(sessionToken(req));
+      const slug = await store.sessionSite(sessionToken(req));
       if (!slug) return sendJson(req, res, 401, { error: { message: "Sign in to continue." } });
-      return sendJson(req, res, 200, editorSnapshot(store.site(slug)));
+      return sendJson(req, res, 200, editorSnapshot(await store.site(slug)));
     }
     if (req.method === "POST" && pathname === "/api/editor/login") return apiLogin(req, res);
     if (req.method === "POST" && pathname === "/api/editor/logout") {
       requireSameOrigin(req);
-      store.deleteSession(sessionToken(req));
+      await store.deleteSession(sessionToken(req));
       return sendJson(req, res, 200, { ok: true }, {
         headers: { "Set-Cookie": `valmond_session=; Max-Age=0; ${cookieSuffix}` },
       });
     }
     if (req.method === "POST" && pathname === "/api/editor/save") {
       requireSameOrigin(req);
-      const slug = store.sessionSite(sessionToken(req));
+      const slug = await store.sessionSite(sessionToken(req));
       if (!slug) return sendJson(req, res, 401, { error: { message: "Your session expired. Sign in again." } });
       return apiSave(req, res, slug);
     }
@@ -275,9 +312,10 @@ export function createRequestHandler({ publicRoot, clientRoot, store, publicOrig
     if (bundleRoute.test(path)) return serveBundle(req, res, path);
     const media = mediaRoute.exec(path);
     if (media) {
-      const image = store.image(media[1], store.sessionSite(sessionToken(req)));
+      const image = await store.image(media[1], await store.sessionSite(sessionToken(req)));
       if (!image) return notFound(req, res);
-      return send(req, res, 200, image.bytes, {
+      const bytes = await mediaStorage.get(image);
+      return send(req, res, 200, bytes, {
         type: image.type, cache: image.is_public ? "public, max-age=31536000, immutable" : "private, no-store",
       });
     }
