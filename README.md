@@ -1,22 +1,22 @@
 # Valmond
 
-Run the storefront and merchant editor in one Node.js 24+ process. Install Node.js, then run `npm start`.
+Valmond uses a React + Vite storefront and merchant editor, backed by a Node.js service. Local development defaults to SQLite; hosted deployments can use PostgreSQL and S3-compatible image storage. Install Node.js 24+, then install dependencies with `npm install`.
 
-- `http://localhost:3000/` shows the published Valmond storefront.
-- `http://localhost:3000/editor` opens the merchant editor.
+For local development, run the backend with `VALMOND_PUBLIC_ORIGIN=http://127.0.0.1:5173 npm start` and Vite with `npm run dev` in separate terminals. Open `http://127.0.0.1:5173/`; the editor is at `/editor`. Vite proxies API, artwork, and media requests to the backend on port 3000; set `VALMOND_BACKEND` to override the proxy target. On PowerShell, set the origin with `$env:VALMOND_PUBLIC_ORIGIN = "http://127.0.0.1:5173"` before `npm start`.
+
+For production, build the React app with `npm run build`, then run `npm start`. The Node server serves the built app and API from one origin.
 
 ## Project layout
 
 - `app/server.mjs` starts the web server and provisions merchant accounts.
-- `app/http/` handles HTTP routes and browser asset delivery.
-- `app/storefront/` builds published storefronts and draft previews.
-- `app/editor/` handles draft edits and renders the merchant screens.
-- `app/db/` contains SQLite access, migrations, and migration tests.
-- `public/` contains the runway page, browser scripts and styles, and finished artwork.
+- `app/http/` handles the JSON API, sessions, and browser asset delivery.
+- `app/storefront/` provides starter storefront data and image helpers.
+- `app/editor/` validates and applies merchant draft edits.
+- `app/db/` contains SQLite and PostgreSQL stores, migrations, and the SQLite-to-PostgreSQL import command.
+- `client/` contains the React interfaces and Vite configuration.
+- `public/` contains shared styles and finished artwork.
 - `tools/` contains the image prep script and raw artwork.
 - `.valmond-data/` holds local accounts, drafts, published sites, and uploads.
-
-Open `public/index.html` for a standalone preview of the starter runway.
 
 Prepare the shipped artwork with `python tools/prep.py` after installing Pillow.
 
@@ -32,20 +32,39 @@ To provision another storefront, use its slug in place of `valmond`. That mercha
 
 Choose **Store settings** to edit the brand, season, and storefront copy. Choose **Add runway look** to add another look to the draft, then edit its copy and artwork. Existing looks can be reordered or deleted from the draft; at least one look must remain, and the published storefront is unchanged until you publish. In a look, use **Add a product** to enter a product name, USD price, optional material or details, and Shopify product ID. Edit a product's fields in place or delete it from the draft. IDs are stored for the commerce integration; products are not currently fetched from Shopify.
 
-**Save draft** saves the current edits. **Preview draft** saves and opens the draft privately, using the public storefront renderer. **Publish** saves the current edits and makes the full draft available to shoppers. Switching editor sections also saves your edits.
+**Save draft** saves the current edits. **Preview draft** saves and opens a private React storefront preview. **Publish** saves the current edits and makes the full draft available to shoppers. Switching editor sections also saves your edits.
 
 The drawer uses the template's demo shopping bag. The editor stores Shopify product IDs for the commerce integration.
 
 ## Host the app
 
-Run `npm start` on a Node.js 24+ host with a persistent disk. Use one service for the storefront, editor, and assets. Mount the disk at the directory configured by `VALMOND_DATA_DIR` to retain accounts, drafts, published sites, and uploaded artwork across deploys.
+Run `npm run build` before deploying, then run `npm start` on a Node.js 24+ web-service host. The Node server serves the built app, editor, API, and assets from one origin. Set `VALMOND_HOST=0.0.0.0` and use the `PORT` provided by your host.
 
-Database schema migrations run automatically at startup. Run `npm test` to verify the app's focused automated tests.
+For local development, Valmond uses SQLite and stores uploaded image bytes in the database under `.valmond-data`. For a hosted deployment, configure PostgreSQL and S3-compatible object storage (Cloudflare R2 is supported). The app then stores store data and image metadata in PostgreSQL and image objects in the bucket; the production service does not need a persistent local disk.
+
+Create a PostgreSQL database and a private R2 bucket. Add the following server-side environment variables in your hosting provider's secret settings:
 
 | Variable | Value |
 | --- | --- |
 | `PORT` | Port assigned by the host. Defaults to `3000`. |
 | `VALMOND_HOST` | Set to `0.0.0.0` for a hosted service. Defaults to `127.0.0.1`. |
 | `VALMOND_PUBLIC_ORIGIN` | The site's HTTPS origin, such as `https://valmond.example.com`. |
-| `VALMOND_DATA_DIR` | The mounted persistent directory. Defaults to `.valmond-data` in the repo. |
+| `DATABASE_URL` | PostgreSQL connection URL. If set, PostgreSQL is used instead of local SQLite. |
+| `R2_ENDPOINT` | R2 S3 API endpoint, such as `https://<account-id>.r2.cloudflarestorage.com`. |
+| `R2_BUCKET` | Private bucket name. |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Server-side R2 credentials with access only to this bucket. |
+| `R2_REGION` | Optional R2 region; defaults to `auto`. |
+| `PG_POOL_MAX` | Optional maximum PostgreSQL connections per app instance; defaults to `10`. |
+| `VALMOND_DATA_DIR` | Local SQLite directory only. Defaults to `.valmond-data` in the repo. |
 | `VALMOND_EDITOR_EMAIL`, `VALMOND_EDITOR_PASSWORD` | First-run credentials for `/editor`. The database keeps the password hash. |
+
+Database tables are created automatically when the app starts. Before migrating an existing local installation, back up `.valmond-data`, create a fresh PostgreSQL database and R2 bucket, and set `DATABASE_URL`, `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` in the migration shell. Then run:
+
+```powershell
+$env:VALMOND_SQLITE_PATH = ".valmond-data\valmond.sqlite"
+npm run db:migrate:postgres
+```
+
+The migration command copies store drafts, published content, merchant password hashes, sessions, and uploaded images. It refuses to overwrite a non-empty PostgreSQL database. After confirming the migrated data, configure the same PostgreSQL and R2 variables on the hosted web service. Keep the SQLite backup until the remote storefront and editor have been verified.
+
+Use one app instance during initial deployment. Run `npm test` to verify the focused automated tests.

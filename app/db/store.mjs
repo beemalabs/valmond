@@ -57,6 +57,12 @@ export function openStore(directory) {
     WHERE slug = ? AND published_version IS NOT draft_version
   `);
   const insertImage = db.prepare("INSERT INTO media (id, site_slug, type, bytes) VALUES (?, ?, ?, ?)");
+  const findPrunedImages = db.prepare(`
+    SELECT id FROM media WHERE site_slug = ? AND is_public = 0 AND NOT EXISTS (
+      SELECT 1 FROM json_each(?, '$.looks') AS look
+      WHERE media.id IN (json_extract(look.value, '$.modelImage'), json_extract(look.value, '$.worldImage'))
+    )
+  `);
   const exposeImages = db.prepare(`
     UPDATE media SET is_public = 1
     WHERE site_slug = ? AND is_public = 0 AND EXISTS (
@@ -75,6 +81,7 @@ export function openStore(directory) {
   `);
 
   return {
+    close: () => db.close(),
     site: (slug) => findSite.get(slug),
     published: (slug) => findPublic.get(slug)?.published,
     merchant: (email) => findMerchant.get(email),
@@ -106,7 +113,7 @@ export function openStore(directory) {
         const site = findSite.get(slug);
         if (site.draft_version !== expectedVersion) {
           db.exec("ROLLBACK");
-          return false;
+          return { saved: false, removedImages: [] };
         }
         for (const { id, type, bytes } of images) insertImage.run(id, slug, type, bytes);
         if (content !== site.draft) saveDraft.run(content, expectedVersion + 1, slug);
@@ -114,9 +121,10 @@ export function openStore(directory) {
           exposeImages.run(slug, content);
           publishDraft.run(slug);
         }
+        const removedImages = content !== site.draft ? findPrunedImages.all(slug, content).map(({ id }) => id) : [];
         if (content !== site.draft) pruneImages.run(slug, content);
         db.exec("COMMIT");
-        return true;
+        return { saved: true, removedImages };
       } catch (error) {
         db.exec("ROLLBACK");
         throw error;

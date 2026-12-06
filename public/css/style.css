@@ -606,6 +606,13 @@ button { font: inherit; }
 .runway-copy__lines > :nth-child(2) { --copy-delay: 60ms; }
 .runway-copy__lines > :nth-child(3) { --copy-delay: 120ms; }
 
+.runway-copy__lines.is-leaving {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  pointer-events: none;
+}
+
 .runway-copy__lines.is-leaving > * { animation: copy-out 500ms var(--enter-ease) var(--copy-delay) both; }
 .runway-copy__lines.is-entering > * { animation: copy-in 1s var(--enter-ease) var(--copy-delay) both; }
 
@@ -905,6 +912,7 @@ button { font: inherit; }
 .look-card.will-reveal:is(.is-revealed, :focus-within) { opacity: 1; translate: none; }
 .look-card.will-reveal:focus-within { transition-duration: 1ms; }
 .look-card__link { display: block; }
+.look-card__link:focus-visible { outline-offset: 4px; }
 
 .look-card__scene {
   position: relative;
@@ -1548,6 +1556,25 @@ html:not(.js) :is(.collection-filters, .house-marquee__toggle, .shop-button, .he
 .search-results a:hover { background: var(--paper-deep); }
 .search-results a:focus-visible { outline-offset: -2px; }
 .search-results__number { font-family: var(--font-display); font-style: italic; font-variant-numeric: tabular-nums; }
+
+.preview-banner {
+  position: sticky;
+  z-index: 20;
+  inset-block-start: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1rem;
+  padding: .55rem var(--gutter);
+  color: var(--carbon);
+  background: var(--paper);
+  border-block-end: 1px solid var(--paper-rule);
+  font-size: .82rem;
+}
+
+.preview-banner .button { min-block-size: 2rem; }
+.storefront-error { min-block-size: 50vh; padding-block: 4rem; color: var(--carbon); }
+.storefront-error p { margin-block-start: .8rem; }
 
 @media (max-width: 1100px) {
   .collection-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

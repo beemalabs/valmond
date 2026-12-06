@@ -1,27 +1,25 @@
-import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 import { editDraft, imageLimit, selectPanel } from "../editor/draft.mjs";
+import { createLocalMediaStorage } from "../media-storage.mjs";
 import { FormError, isEmail, isSlug } from "../validation.mjs";
 import { passwordMatches, sessionAge } from "../db/store.mjs";
-import { editorPath, renderEditor, renderLogin, renderMessage } from "../editor/views.mjs";
-import { renderStorefront } from "../storefront/view.mjs";
 
 const assetTypes = {
   ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".txt": "text/plain; charset=utf-8", ".woff2": "font/woff2",
   ".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
 };
-const assetRoute = /^\/(?:css\/(?:style|editor)\.css|js\/(?:main|editor)\.js|assets\/(?:fonts|worlds|looks)\/[a-z0-9][a-z0-9._-]*\.(?:woff2|txt|jpg|png|webp))$/i;
+const assetRoute = /^\/(?:css\/(?:style|editor)\.css|assets\/(?:fonts|worlds|looks)\/[a-z0-9][a-z0-9._-]*\.(?:woff2|txt|jpg|png|webp))$/i;
+const bundleRoute = /^\/bundle\/[a-z0-9][a-z0-9._-]*\.(?:js|css)$/i;
 const mediaRoute = /^\/media\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/;
 const validIntents = new Set(["save", "preview", "publish", "earlier", "later", "add-look", "delete-look", "add-product", "delete-product"]);
 const signInPeriod = 10 * 60 * 1000;
 
-export function createRequestHandler({ publicRoot, store, publicOrigin }) {
+export function createRequestHandler({ publicRoot, clientRoot, store, publicOrigin, mediaStorage = createLocalMediaStorage() }) {
   const signInAttempts = new Map();
   const cookieSuffix = `Path=/; HttpOnly; SameSite=Lax${publicOrigin?.startsWith("https:") ? "; Secure" : ""}`;
-  const inlineScriptHash = createHash("sha256").update("document.documentElement.classList.add('js');").digest("base64");
-  const csp = `default-src 'self'; script-src 'self' 'sha256-${inlineScriptHash}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`;
+  const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
   function sessionToken(req) {
     return /(?:^|;\s*)valmond_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie ?? "")?.[1];
@@ -45,12 +43,21 @@ export function createRequestHandler({ publicRoot, store, publicOrigin }) {
     res.end(req.method === "HEAD" ? undefined : body);
   }
 
-  function redirect(req, res, location, headers = {}) {
-    send(req, res, 303, "", { headers: { Location: location, ...headers } });
+  function sendJson(req, res, status, value, options = {}) {
+    return send(req, res, status, JSON.stringify(value), {
+      type: "application/json; charset=utf-8",
+      ...options,
+    });
   }
 
   function notFound(req, res) {
-    send(req, res, 404, renderMessage("Page unavailable", "This storefront or page is unavailable."));
+    send(req, res, 404, "<!doctype html><title>Page unavailable</title><h1>Page unavailable</h1><p>This storefront or page is unavailable.</p>");
+  }
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, (character) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;",
+    })[character]);
   }
 
   function requireSameOrigin(req) {
@@ -105,42 +112,46 @@ export function createRequestHandler({ publicRoot, store, publicOrigin }) {
     return true;
   }
 
-  async function login(req, res) {
+  function editorSnapshot(site) {
+    return {
+      slug: site.slug,
+      draft: JSON.parse(site.draft),
+      draft_version: site.draft_version,
+      published: Boolean(site.published),
+      published_version: site.published_version,
+    };
+  }
+
+  async function apiLogin(req, res) {
+    requireSameOrigin(req);
     const form = await readForm(req, 4096);
     const email = String(form.get("email") ?? "").trim().toLowerCase();
     const password = form.get("password");
-    const invalid = () => send(req, res, 401, renderLogin({
-      email, error: "Check your email and password and try again.",
-    }));
+    const invalid = () => sendJson(req, res, 401, {
+      error: { message: "Check your email and password and try again." },
+    });
     if (!isEmail(email) || typeof password !== "string" || password.length > 128) return invalid();
 
     const key = `${req.socket.remoteAddress}:${email}`;
     if (!allowSignIn(key)) {
-      return send(req, res, 429, renderLogin({
-        email, error: "Too many sign-in attempts. Try again in a few minutes.",
-      }), { headers: { "Retry-After": "600" } });
+      return sendJson(req, res, 429, {
+        error: { message: "Too many sign-in attempts. Try again in a few minutes." },
+      }, { headers: { "Retry-After": "600" } });
     }
-    const merchant = store.merchant(email);
+    const merchant = await store.merchant(email);
     if (!await passwordMatches(password, merchant?.password_hash)) return invalid();
 
     signInAttempts.delete(key);
-    store.deleteSession(sessionToken(req));
-    const token = store.createSession(merchant.slug);
-    return redirect(req, res, "/editor", {
-      "Set-Cookie": `valmond_session=${token}; Max-Age=${sessionAge}; ${cookieSuffix}`,
+    await store.deleteSession(sessionToken(req));
+    const token = await store.createSession(merchant.slug);
+    return sendJson(req, res, 200, { ok: true }, {
+      headers: { "Set-Cookie": `valmond_session=${token}; Max-Age=${sessionAge}; ${cookieSuffix}` },
     });
   }
 
-  function conflict(req, res, panel) {
-    return send(req, res, 409, renderMessage(
-      "The draft changed", "Open the latest draft and apply your edits again.",
-      editorPath(panel), "Open the latest draft",
-    ));
-  }
-
-  async function save(req, res, slug) {
+  async function apiSave(req, res, slug) {
     const form = await readForm(req, 2 * imageLimit + 65536);
-    const site = store.site(slug);
+    const site = await store.site(slug);
     const draft = JSON.parse(site.draft);
     const panel = form.get("panel");
     const version = Number(form.get("version"));
@@ -151,30 +162,104 @@ export function createRequestHandler({ publicRoot, store, publicOrigin }) {
     if (panel !== selectPanel(draft, panel) || (destination !== null
       ? destination !== selectPanel(draft, destination)
       : !validIntents.has(intent))) {
-      throw new FormError("Open a storefront section and try again.", null, 400);
+      return sendJson(req, res, 400, { error: { message: "Open a storefront section and try again." } });
     }
-    if (site.draft_version !== version) return conflict(req, res, panel);
+    if (site.draft_version !== version) {
+      return sendJson(req, res, 409, {
+        error: { message: "The draft changed. Reload the latest version and try again." },
+      });
+    }
 
     try {
       const images = await editDraft(draft, panel, form, intent);
-      if (!store.save(slug, version, draft, images, intent === "publish")) return conflict(req, res, panel);
+      const uploaded = [];
+      let result;
+      try {
+        if (mediaStorage.external) {
+          for (const image of images) {
+            await mediaStorage.put(image);
+            uploaded.push(`media/${image.id}`);
+          }
+        }
+        result = await store.save(slug, version, draft, images, intent === "publish");
+      } catch (error) {
+        for (const key of uploaded) {
+          try {
+            await mediaStorage.delete(key);
+          } catch (cleanupError) {
+            console.error(`Could not remove incomplete media upload ${key}.`, cleanupError);
+          }
+        }
+        throw error;
+      }
+      if (!result.saved) {
+        for (const key of uploaded) {
+          try {
+            await mediaStorage.delete(key);
+          } catch (cleanupError) {
+            console.error(`Could not remove conflicted media upload ${key}.`, cleanupError);
+          }
+        }
+        return sendJson(req, res, 409, {
+          error: { message: "The draft changed. Reload the latest version and try again." },
+        });
+      }
+      if (mediaStorage.external) {
+        for (const key of result.removedImages) {
+          try {
+            await mediaStorage.delete(key);
+          } catch (cleanupError) {
+            console.error(`Could not remove unused media object ${key}.`, cleanupError);
+          }
+        }
+      }
     } catch (error) {
       if (!(error instanceof FormError)) throw error;
-      return send(req, res, error.status, renderEditor(site, { panel, values: form, error }));
+      return sendJson(req, res, error.status, { error: { message: error.message, field: error.field } });
     }
-    if (intent === "preview") {
-      return redirect(req, res, `/editor/preview?${new URLSearchParams({ panel, autoplay: "0" })}`);
+
+    const savedSite = await store.site(slug);
+    let selectedPanel = panel;
+    if (destination) selectedPanel = destination;
+    else if (intent === "add-look") selectedPanel = draft.looks.at(-1).id;
+    else if (intent === "delete-look") selectedPanel = draft.looks[Math.min(deletedIndex, draft.looks.length - 1)].id;
+    return sendJson(req, res, 200, {
+      ...editorSnapshot(savedSite),
+      selectedPanel,
+      notice: intent,
+    });
+  }
+
+  async function apiRoute(req, res, url) {
+    const { pathname } = url;
+    const storefront = /^\/api\/storefront\/([a-z0-9-]+)\/?$/.exec(pathname);
+    if (req.method === "GET" && storefront) {
+      const content = await store.published(storefront[1]);
+      if (!isSlug(storefront[1]) || !content) {
+        return sendJson(req, res, 404, { error: { message: "This storefront is unavailable." } });
+      }
+      return sendJson(req, res, 200, JSON.parse(content), { cache: "public, no-cache" });
     }
-    if (destination) return redirect(req, res, editorPath(destination));
-    if (intent === "delete-look") {
-      const nextLook = draft.looks[Math.min(deletedIndex, draft.looks.length - 1)];
-      return redirect(req, res, editorPath(nextLook.id, "deleted"));
+    if (req.method === "GET" && pathname === "/api/editor/session") {
+      const slug = await store.sessionSite(sessionToken(req));
+      if (!slug) return sendJson(req, res, 401, { error: { message: "Sign in to continue." } });
+      return sendJson(req, res, 200, editorSnapshot(await store.site(slug)));
     }
-    if (intent === "add-look") return redirect(req, res, editorPath(draft.looks.at(-1).id, "added"));
-    if (intent === "add-product") return redirect(req, res, editorPath(panel, "product-added"));
-    if (intent === "delete-product") return redirect(req, res, editorPath(panel, "product-deleted"));
-    const notice = { publish: "published", earlier: "moved", later: "moved" }[intent] ?? "saved";
-    return redirect(req, res, editorPath(panel, notice));
+    if (req.method === "POST" && pathname === "/api/editor/login") return apiLogin(req, res);
+    if (req.method === "POST" && pathname === "/api/editor/logout") {
+      requireSameOrigin(req);
+      await store.deleteSession(sessionToken(req));
+      return sendJson(req, res, 200, { ok: true }, {
+        headers: { "Set-Cookie": `valmond_session=; Max-Age=0; ${cookieSuffix}` },
+      });
+    }
+    if (req.method === "POST" && pathname === "/api/editor/save") {
+      requireSameOrigin(req);
+      const slug = await store.sessionSite(sessionToken(req));
+      if (!slug) return sendJson(req, res, 401, { error: { message: "Your session expired. Sign in again." } });
+      return apiSave(req, res, slug);
+    }
+    return sendJson(req, res, 404, { error: { message: "API route unavailable." } });
   }
 
   async function serveAsset(req, res, pathname) {
@@ -189,62 +274,54 @@ export function createRequestHandler({ publicRoot, store, publicOrigin }) {
     }
   }
 
+  async function serveBundle(req, res, pathname) {
+    try {
+      const bundleRoot = new URL("bundle/", clientRoot);
+      const content = await readFile(new URL(pathname.slice("/bundle/".length), bundleRoot));
+      return send(req, res, 200, content, {
+        type: assetTypes[extname(pathname).toLowerCase()] ?? "application/octet-stream",
+        cache: "public, max-age=31536000, immutable",
+      });
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      return notFound(req, res);
+    }
+  }
+
+  async function serveClient(req, res, pathname) {
+    const content = await readFile(new URL("index.html", clientRoot));
+    const privatePage = pathname.startsWith("/editor");
+    return send(req, res, 200, content, {
+      cache: "private, no-cache",
+      headers: privatePage ? { "X-Robots-Tag": "noindex" } : {},
+    });
+  }
+
   async function route(req, res) {
     const url = new URL(req.url, "http://localhost");
     const path = url.pathname;
-    const editor = ["/editor", "/editor/login", "/editor/logout", "/editor/preview"].includes(path);
-
-    if (req.method === "POST" && editor) {
-      requireSameOrigin(req);
-      if (path === "/editor/login") return login(req, res);
-      const token = sessionToken(req);
-      if (path === "/editor/logout") {
-        store.deleteSession(token);
-        return redirect(req, res, "/editor", { "Set-Cookie": `valmond_session=; Max-Age=0; ${cookieSuffix}` });
-      }
-      if (path === "/editor") {
-        const slug = store.sessionSite(token);
-        return slug ? save(req, res, slug) : redirect(req, res, "/editor");
-      }
-    }
+    if (path.startsWith("/api/")) return apiRoute(req, res, url);
 
     if (req.method !== "GET" && req.method !== "HEAD") {
       return send(req, res, 405, "Method not allowed.", {
-        type: "text/plain; charset=utf-8", headers: { Allow: editor && path !== "/editor/preview" ? "GET, HEAD, POST" : "GET, HEAD" },
+        type: "text/plain; charset=utf-8", headers: { Allow: "GET, HEAD" },
       });
     }
 
     if (assetRoute.test(path)) return serveAsset(req, res, path);
+    if (bundleRoute.test(path)) return serveBundle(req, res, path);
     const media = mediaRoute.exec(path);
     if (media) {
-      const image = store.image(media[1], store.sessionSite(sessionToken(req)));
+      const image = await store.image(media[1], await store.sessionSite(sessionToken(req)));
       if (!image) return notFound(req, res);
-      return send(req, res, 200, image.bytes, {
+      const bytes = await mediaStorage.get(image);
+      return send(req, res, 200, bytes, {
         type: image.type, cache: image.is_public ? "public, max-age=31536000, immutable" : "private, no-store",
       });
     }
 
-    if (path === "/editor" || path === "/editor/preview") {
-      const slug = store.sessionSite(sessionToken(req));
-      if (!slug) {
-        if (path === "/editor/preview") return redirect(req, res, "/editor");
-        return send(req, res, 200, renderLogin({ setup: !store.hasMerchants() }));
-      }
-      const site = store.site(slug);
-      const panel = url.searchParams.get("panel");
-      if (path === "/editor/preview") {
-        const draft = JSON.parse(site.draft);
-        return send(req, res, 200, renderStorefront(draft, editorPath(selectPanel(draft, panel))), {
-          headers: { "X-Robots-Tag": "noindex" },
-        });
-      }
-      return send(req, res, 200, renderEditor(site, { panel, notice: url.searchParams.get("notice") }));
-    }
-
-    const slug = path === "/" || path === "/index.html" ? "valmond" : /^\/s\/([a-z0-9-]+)\/?$/.exec(path)?.[1];
-    if (isSlug(slug)) {
-      const content = store.published(slug);
-      if (content) return send(req, res, 200, renderStorefront(JSON.parse(content)), { cache: "public, no-cache" });
+    if (path === "/" || path === "/index.html" || /^\/editor(?:\/.*)?$/.test(path) || /^\/s\/[a-z0-9-]+\/?$/.test(path)) {
+      return serveClient(req, res, path);
     }
     return notFound(req, res);
   }
@@ -254,10 +331,16 @@ export function createRequestHandler({ publicRoot, store, publicOrigin }) {
       if (res.headersSent) return res.destroy();
       req.resume();
       if (error instanceof FormError) {
-        return send(req, res, error.status, renderMessage("Request unavailable", error.message, "/editor", "Back to editor"));
+        if (req.url?.startsWith("/api/")) {
+          return sendJson(req, res, error.status, { error: { message: error.message, field: error.field } });
+        }
+        return send(req, res, error.status, `<!doctype html><title>Request unavailable</title><h1>Request unavailable</h1><p>${escapeHtml(error.message)}</p><a href="/editor">Back to editor</a>`);
       }
       console.error(error);
-      return send(req, res, 500, renderMessage("Something went wrong", "Try opening the page again."));
+      if (req.url?.startsWith("/api/")) {
+        return sendJson(req, res, 500, { error: { message: "Something went wrong. Try again." } });
+      }
+      return send(req, res, 500, "<!doctype html><title>Something went wrong</title><h1>Something went wrong</h1><p>Try opening the page again.</p>");
     });
   };
 }

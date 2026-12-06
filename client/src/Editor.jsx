@@ -1,0 +1,291 @@
+import React from "react";
+import { api, modelSource, worldSource } from "./api.js";
+
+const settingsFields = [
+  { name: "brand", label: "Store name", max: 45 },
+  { name: "season", label: "Season", max: 65 },
+  { name: "collectionTitle", label: "Collection title", max: 90 },
+  { name: "collectionDescription", label: "Collection introduction", max: 360, multiline: true },
+  { name: "houseQuote", label: "House quote", max: 240, multiline: true },
+  { name: "houseDescription", label: "About the house", max: 500, multiline: true },
+  { name: "houseClosing", label: "About the house, second paragraph", max: 500, multiline: true },
+  { name: "contactEmail", label: "Contact email", max: 254, type: "email" },
+];
+
+const lookFields = [
+  { name: "title", label: "Look title", max: 65 },
+  { name: "word", label: "Runway word", max: 24 },
+  { name: "gender", label: "Collection filter", choices: ["Men", "Women"] },
+  { name: "category", label: "Category", max: 50 },
+  { name: "description", label: "Look description", max: 280, multiline: true },
+];
+
+function Field({ field, value, error, required = true }) {
+  const id = `field-${field.name}`;
+  const invalid = error?.field === field.name;
+  const props = {
+    id,
+    name: field.name,
+    maxLength: field.max,
+    defaultValue: value ?? "",
+    required,
+    "aria-invalid": invalid ? "true" : undefined,
+    "aria-describedby": invalid ? `${id}-error` : undefined,
+  };
+  return <div className={`field${field.multiline ? " field-wide" : ""}`}>
+    <label htmlFor={id}>{field.label}</label>
+    {field.choices
+      ? <select {...props}>{field.choices.map((choice) => <option key={choice}>{choice}</option>)}</select>
+      : field.multiline
+        ? <textarea {...props} rows="3" />
+        : <input {...props} type={field.type ?? "text"} />}
+    {invalid && <span className="field-error" id={`${id}-error`}>{error.message}</span>}
+  </div>;
+}
+
+function ProductField({ piece, index, error }) {
+  const fields = [
+    { name: `product-${index}-name`, label: "Product name", max: 100 },
+    { name: `product-${index}-price`, label: "Price (USD)", type: "text" },
+    { name: `product-${index}-material`, label: "Material or details (optional)", max: 120, required: false },
+    { name: `product-${index}-id`, label: "Shopify product ID (optional)", max: 45, required: false },
+  ];
+  const values = [piece.name, piece.price, piece.material, piece.shopifyProductId ?? ""];
+  return <div className="product-entry">
+    <h3>{piece.name}</h3>
+    <div className="field-grid">{fields.map((field, position) => {
+      const fieldError = error?.field === field.name ? error : null;
+      const id = `field-${field.name}`;
+      const value = values[position];
+      return <div className="field" key={field.name}>
+        <label htmlFor={id}>{field.label}</label>
+        <input id={id} name={field.name} defaultValue={value} maxLength={field.max} inputMode={position === 1 ? "decimal" : undefined} required={field.required !== false} aria-invalid={fieldError ? "true" : undefined} />
+        {fieldError && <span className="field-error">{fieldError.message}</span>}
+      </div>;
+    })}</div>
+    <button className="button danger" type="submit" name="delete-product" value={index} data-confirm-delete="product" formNoValidate>Delete product</button>
+  </div>;
+}
+
+function Artwork({ look, showWord = false }) {
+  return <span className={showWord ? "look-art look-art--large" : "look-thumb"} aria-hidden="true">
+    <img className="art-world" src={worldSource(look, true)} alt="" />
+    {showWord && <span className="art-word" style={{ "--art-word": look.word_c }}>{look.word}</span>}
+    <img className="art-model" src={modelSource(look)} alt="" />
+  </span>;
+}
+
+function Login({ onLogin, initialError = "" }) {
+  const [error, setError] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const form = new FormData(event.currentTarget);
+      const body = new URLSearchParams();
+      body.set("email", form.get("email"));
+      body.set("password", form.get("password"));
+      await api("/api/editor/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body,
+      });
+      onLogin();
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <>
+    <header className="editor-bar"><div className="editor-width bar-inner"><a className="wordmark" href="/editor">VALMOND</a><div className="bar-actions"><a className="text-link" href="/">View storefront</a></div></div></header>
+    <main className="editor-width login-layout">
+      <div className="login-art" aria-hidden="true"><img className="login-world" src="/assets/worlds/world1.webp" alt="" /><img className="login-model" src="/assets/looks/look1.webp" alt="" /></div>
+      <div className="login-content"><h1>Storefront editor</h1><p>Sign in to manage your runway, products, and storefront.</p>
+        {(error || initialError) && <p className="notice notice-error" role="alert">{error || initialError}</p>}
+        <form className="login-form" onSubmit={submit}>
+          <label className="field"><span>Email</span><input type="email" name="email" autoComplete="username" required maxLength={254} /></label>
+          <label className="field"><span>Password</span><input type="password" name="password" autoComplete="current-password" required maxLength={128} /></label>
+          <button className="button primary" type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+        </form>
+      </div>
+    </main>
+  </>;
+}
+
+export function Editor() {
+  const [site, setSite] = React.useState(null);
+  const [authenticated, setAuthenticated] = React.useState(null);
+  const [selectedPanel, setSelectedPanel] = React.useState(new URLSearchParams(window.location.search).get("panel") ?? "settings");
+  const [error, setError] = React.useState(null);
+  const [notice, setNotice] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+
+  React.useEffect(() => {
+    const stylesheet = document.createElement("link");
+    stylesheet.rel = "stylesheet";
+    stylesheet.href = "/css/editor.css";
+    stylesheet.dataset.editorStyles = "true";
+    document.head.append(stylesheet);
+    document.title = "Storefront editor | Valmond";
+    return () => stylesheet.remove();
+  }, []);
+
+  const loadSession = React.useCallback(() => {
+    setAuthenticated(null);
+    api("/api/editor/session")
+      .then((value) => {
+        setSite(value);
+        const queryPanel = new URLSearchParams(window.location.search).get("panel");
+        setSelectedPanel(queryPanel && (queryPanel === "settings" || value.draft.looks.some((look) => look.id === queryPanel))
+          ? queryPanel : value.draft.looks[0].id);
+        setAuthenticated(true);
+        setError(null);
+      })
+      .catch((reason) => {
+        if (reason.status === 401) setAuthenticated(false);
+        else { setError({ message: reason.message }); setAuthenticated(false); }
+      });
+  }, []);
+
+  React.useEffect(() => { loadSession(); }, [loadSession]);
+
+  async function submit(event) {
+    event.preventDefault();
+    const submitter = event.nativeEvent.submitter;
+    if (submitter?.dataset.confirmDelete && !window.confirm(`Delete this ${submitter.dataset.confirmDelete}? This affects the draft until you publish.`)) return;
+    const formData = new FormData(event.currentTarget);
+    if (submitter?.name) formData.set(submitter.name, submitter.value);
+    setBusy(true);
+    setError(null);
+    setNotice("");
+    try {
+      const result = await api("/api/editor/save", { method: "POST", body: formData });
+      setSite(result);
+      setSelectedPanel(result.selectedPanel);
+      const params = new URLSearchParams({ panel: result.selectedPanel });
+      window.history.replaceState({}, "", `/editor?${params}`);
+      setNotice(result.notice);
+      if (result.notice === "preview") {
+        window.location.assign(`/editor/preview?panel=${encodeURIComponent(result.selectedPanel)}`);
+      }
+    } catch (reason) {
+      setError({ message: reason.message, field: reason.field });
+      if (reason.status === 401) setAuthenticated(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function logout() {
+    setBusy(true);
+    try {
+      await api("/api/editor/logout", { method: "POST" });
+      setSite(null);
+      setAuthenticated(false);
+    } catch (reason) {
+      setError({ message: reason.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (authenticated === null) return <main className="editor-width"><p role="status">Loading editor…</p></main>;
+  if (!authenticated) return <Login onLogin={loadSession} initialError={error?.message} />;
+  if (!site) return <main className="editor-width"><p role="status">Loading your storefront…</p></main>;
+
+  const draft = site.draft;
+  const selectedLook = draft.looks.find((look) => look.id === selectedPanel);
+  const isSettings = selectedPanel === "settings" || !selectedLook;
+  const status = !site.published ? "Unpublished"
+    : site.published_version === site.draft_version ? "Published" : "Unpublished changes";
+
+  return <>
+    <header className="editor-bar"><div className="editor-width bar-inner">
+      <a className="wordmark" href="/editor" aria-label="Valmond editor">VALMOND</a>
+      <div className="bar-actions">{site.published && <a className="text-link" href={site.slug === "valmond" ? "/" : `/s/${site.slug}`} target="_blank" rel="noopener">View storefront</a>}
+        <button className="text-link" type="button" onClick={logout} disabled={busy}>Sign out</button>
+      </div>
+    </div></header>
+    <main className="editor-width editor-main">
+      <div className="editor-heading"><div><h1>Storefront editor</h1><p className="store-status"><span>{draft.brand}</span><span className="publication" data-live={status === "Published"}>{status}</span></p></div>
+        <div className="editor-actions">
+          <button className="button quiet" type="submit" form="editor-form" name="intent" value="save" disabled={busy}>Save draft</button>
+          <button className="button quiet" type="submit" form="editor-form" name="intent" value="preview" disabled={busy}>Preview draft</button>
+          <button className="button primary" type="submit" form="editor-form" name="intent" value="publish" disabled={busy}>Publish</button>
+        </div>
+      </div>
+      {error && <p className="notice notice-error" role="alert">{error.message}</p>}
+      {!error && notice && <p className="notice" role="status">{({
+        save: "Draft saved.",
+        preview: "Draft saved. Opening preview.",
+        publish: "Storefront published.",
+        earlier: "Look order saved.",
+        later: "Look order saved.",
+        "add-look": "New runway look added.",
+        "delete-look": "Runway look deleted from draft.",
+        "add-product": "Product added to look.",
+        "delete-product": "Product deleted from look draft.",
+      })[notice] ?? "Draft updated."}</p>}
+      <form id="editor-form" className="editor-layout" onSubmit={submit} key={`${site.draft_version}-${selectedPanel}`}>
+        <input type="hidden" name="panel" value={selectedPanel} />
+        <input type="hidden" name="version" value={site.draft_version} />
+        <nav className="look-rail" aria-label="Storefront sections">
+          <button className="settings-link" type="submit" name="intent" value="open:settings" aria-current={isSettings ? "true" : undefined}>Store settings</button>
+          <h2>Runway looks</h2>
+          <ol className="look-list">{draft.looks.map((look, index) => <li key={look.id}>
+            <button className="look-link" type="submit" name="intent" value={`open:${look.id}`} aria-current={selectedPanel === look.id ? "true" : undefined}>
+              <span className="look-number">{String(index + 1).padStart(2, "0")}</span><Artwork look={look} /><span className="look-name">{look.title}</span>
+            </button>
+          </li>)}</ol>
+          <button className="button quiet add-look" type="submit" name="intent" value="add-look" disabled={busy}>Add runway look</button>
+        </nav>
+
+        {isSettings
+          ? <section className="editor-panel" aria-labelledby="panel-title"><div className="panel-heading"><h2 id="panel-title">Store settings</h2></div>
+            <div className="field-grid settings-fields">{settingsFields.map((field) => <Field key={field.name} field={field} value={draft[field.name]} error={error} />)}</div>
+          </section>
+          : <section className="editor-panel" aria-labelledby="panel-title">
+            <div className="panel-heading"><h2 id="panel-title">{selectedLook.title}</h2><div className="reorder" role="group" aria-label="Change look order">
+              <button className="button quiet" type="submit" name="intent" value="earlier" disabled={busy || draft.looks[0].id === selectedLook.id}>Move earlier</button>
+              <button className="button quiet" type="submit" name="intent" value="later" disabled={busy || draft.looks.at(-1).id === selectedLook.id}>Move later</button>
+              <button className="button danger" type="submit" name="intent" value="delete-look" data-confirm-delete="look" formNoValidate disabled={busy || draft.looks.length === 1}>Delete look</button>
+            </div></div>
+            {draft.looks.length === 1 && <p className="field-hint">At least one runway look must remain.</p>}
+            <div className="look-layout"><div className="field-grid">{lookFields.map((field) => <Field key={field.name} field={field} value={selectedLook[field.name]} error={error} />)}</div>
+              <Artwork look={selectedLook} showWord />
+            </div>
+            <div className="field-grid image-fields">{["modelImage", "worldImage"].map((name) => {
+              const label = name === "modelImage" ? "Model image" : "Backdrop";
+              return <div className="field" key={name}><label htmlFor={`field-${name}`}>{label}</label>
+                <input id={`field-${name}`} name={name} type="file" accept="image/jpeg,image/png,image/webp" />
+                <span className="field-hint">{name === "modelImage" ? "Use a cutout with a transparent background. " : ""}JPEG, PNG or WebP, up to 6 MB.</span>
+                {selectedLook[name] && <label className="image-reset"><input type="checkbox" name={`reset-${name}`} value="yes" /> Restore original image</label>}
+                {error?.field === name && <span className="field-error">{error.message}</span>}
+              </div>;
+            })}</div>
+            <fieldset className="products"><legend>Shopify products</legend>
+              <p className="field-hint">Add a Shopify product ID to each piece you want to link.</p>
+              <div className="field-grid">{selectedLook.pieces.length
+                ? selectedLook.pieces.map((piece, index) => <ProductField key={`${selectedLook.id}-${index}`} piece={piece} index={index} error={error} />)
+                : <p className="field-hint">This look has no product pieces yet.</p>}
+              </div>
+              <h3>Add a product</h3><p className="field-hint">Product name, price, and Shopify product ID are required. Prices are in USD.</p>
+              <div className="field-grid">
+                <label className="field"><span>Product name</span><input name="new-product-name" maxLength={100} /></label>
+                <label className="field"><span>Price (USD)</span><input name="new-product-price" inputMode="decimal" /></label>
+                <label className="field"><span>Material or details (optional)</span><input name="new-product-material" maxLength={120} /></label>
+                <label className="field"><span>Shopify product ID</span><input name="new-product-id" maxLength={45} /></label>
+              </div>
+              {error?.field?.startsWith("new-product") && <p className="field-error" role="alert">{error.message}</p>}
+              <button className="button quiet" type="submit" name="intent" value="add-product" disabled={busy}>Add product</button>
+            </fieldset>
+          </section>}
+      </form>
+    </main>
+  </>;
+}

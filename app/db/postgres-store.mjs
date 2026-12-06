@@ -1,0 +1,186 @@
+import { createHash, randomBytes } from "node:crypto";
+import pg from "pg";
+import { starter } from "../storefront/content.mjs";
+import { sessionAge } from "./store.mjs";
+
+const { Pool } = pg;
+const hashToken = (token) => createHash("sha256").update(token).digest("hex");
+
+const schema = `
+  CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY,
+    applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS sites (
+    slug TEXT PRIMARY KEY,
+    email TEXT UNIQUE,
+    password_hash TEXT,
+    draft JSONB NOT NULL,
+    draft_version INTEGER NOT NULL DEFAULT 1,
+    published JSONB,
+    published_version INTEGER
+  );
+  CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    site_slug TEXT NOT NULL REFERENCES sites(slug) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS media (
+    id UUID PRIMARY KEY,
+    site_slug TEXT NOT NULL REFERENCES sites(slug) ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    object_key TEXT NOT NULL UNIQUE,
+    is_public BOOLEAN NOT NULL DEFAULT FALSE
+  );
+  CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
+  CREATE INDEX IF NOT EXISTS media_site ON media(site_slug);
+  INSERT INTO schema_migrations (version) VALUES (1) ON CONFLICT (version) DO NOTHING;
+`;
+
+function snapshot(row) {
+  if (!row) return undefined;
+  return {
+    ...row,
+    draft: JSON.stringify(row.draft),
+    published: row.published === null ? null : JSON.stringify(row.published),
+  };
+}
+
+function imageIds(draft) {
+  return draft.looks.flatMap((look) => [look.modelImage, look.worldImage]).filter(Boolean);
+}
+
+export async function openPostgresStore(connectionString) {
+  if (!connectionString) throw new Error("DATABASE_URL is required for PostgreSQL.");
+  const pool = new Pool({
+    connectionString,
+    max: Number(process.env.PG_POOL_MAX || 10),
+    connectionTimeoutMillis: 10000,
+    idleTimeoutMillis: 30000,
+    keepAlive: true,
+  });
+
+  try {
+    await pool.query(schema);
+    const initial = JSON.stringify(starter);
+    await pool.query(
+      `INSERT INTO sites (slug, draft, published, published_version)
+       VALUES ('valmond', $1::jsonb, $1::jsonb, 1)
+       ON CONFLICT (slug) DO NOTHING`,
+      [initial],
+    );
+  } catch (error) {
+    await pool.end();
+    throw error;
+  }
+
+  return {
+    close: () => pool.end(),
+    async site(slug) {
+      const { rows } = await pool.query("SELECT * FROM sites WHERE slug = $1", [slug]);
+      return snapshot(rows[0]);
+    },
+    async published(slug) {
+      const { rows } = await pool.query("SELECT published::text FROM sites WHERE slug = $1", [slug]);
+      return rows[0]?.published ?? null;
+    },
+    async merchant(email) {
+      const { rows } = await pool.query("SELECT slug, password_hash FROM sites WHERE email = $1", [email]);
+      return rows[0];
+    },
+    async hasMerchants() {
+      const { rows } = await pool.query("SELECT EXISTS (SELECT 1 FROM sites WHERE email IS NOT NULL) AS value");
+      return rows[0].value;
+    },
+    async provision(slug, email, passwordHash) {
+      const initial = JSON.stringify(starter);
+      const { rowCount } = await pool.query(
+        `INSERT INTO sites (slug, email, password_hash, draft)
+         VALUES ($1, $2, $3, $4::jsonb)
+         ON CONFLICT (slug) DO UPDATE SET email = EXCLUDED.email, password_hash = EXCLUDED.password_hash
+         WHERE sites.email IS NULL`,
+        [slug, email, passwordHash, initial],
+      );
+      return rowCount > 0;
+    },
+    async image(id, slug) {
+      const { rows } = await pool.query(
+        `SELECT id, type, object_key, is_public FROM media
+         WHERE id = $1 AND (is_public = TRUE OR site_slug = $2)`,
+        [id, slug ?? null],
+      );
+      return rows[0];
+    },
+    async createSession(slug) {
+      const token = randomBytes(32).toString("hex");
+      await pool.query("DELETE FROM sessions WHERE expires_at <= CURRENT_TIMESTAMP");
+      await pool.query(
+        "INSERT INTO sessions (token_hash, site_slug, expires_at) VALUES ($1, $2, CURRENT_TIMESTAMP + ($3 * INTERVAL '1 second'))",
+        [hashToken(token), slug, sessionAge],
+      );
+      return token;
+    },
+    async sessionSite(token) {
+      if (!token) return undefined;
+      const { rows } = await pool.query(
+        "SELECT site_slug FROM sessions WHERE token_hash = $1 AND expires_at > CURRENT_TIMESTAMP",
+        [hashToken(token)],
+      );
+      return rows[0]?.site_slug;
+    },
+    async deleteSession(token) {
+      if (token) await pool.query("DELETE FROM sessions WHERE token_hash = $1", [hashToken(token)]);
+    },
+    async save(slug, expectedVersion, draft, images, publish) {
+      const client = await pool.connect();
+      const content = JSON.stringify(draft);
+      try {
+        await client.query("BEGIN");
+        const { rows } = await client.query(
+          "SELECT draft, draft_version, draft = $2::jsonb AS unchanged FROM sites WHERE slug = $1 FOR UPDATE",
+          [slug, content],
+        );
+        const site = rows[0];
+        if (!site || site.draft_version !== expectedVersion) {
+          await client.query("ROLLBACK");
+          return { saved: false, removedImages: [] };
+        }
+
+        for (const { id, type } of images) {
+          await client.query(
+            "INSERT INTO media (id, site_slug, type, object_key) VALUES ($1, $2, $3, $4)",
+            [id, slug, type, `media/${id}`],
+          );
+        }
+
+        const changed = !site.unchanged;
+        await client.query(
+          `UPDATE sites SET draft = $1::jsonb, draft_version = draft_version + $2,
+             published = CASE WHEN $3 THEN $1::jsonb ELSE published END,
+             published_version = CASE WHEN $3 THEN draft_version + $2 ELSE published_version END
+           WHERE slug = $4`,
+          [content, changed ? 1 : 0, publish, slug],
+        );
+
+        const ids = imageIds(draft);
+        if (publish && ids.length) {
+          await client.query("UPDATE media SET is_public = TRUE WHERE site_slug = $1 AND id = ANY($2::uuid[])", [slug, ids]);
+        }
+        const removed = changed
+          ? await client.query(
+            `DELETE FROM media WHERE site_slug = $1 AND is_public = FALSE
+             AND NOT (id = ANY($2::uuid[])) RETURNING object_key`,
+            [slug, ids],
+          )
+          : { rows: [] };
+        await client.query("COMMIT");
+        return { saved: true, removedImages: removed.rows.map(({ object_key }) => object_key) };
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+  };
+}

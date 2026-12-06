@@ -1,4 +1,4 @@
-import starterLooks from "../../public/js/looks.js";
+import starterLooks from "../catalog.mjs";
 
 export const starter = {
   brand: "VALMOND",

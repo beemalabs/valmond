@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import starterLooks from "../../public/js/looks.js";
+import starterLooks from "../catalog.mjs";
 import { FormError, isEmail } from "../validation.mjs";
 
 export const storefrontFields = [

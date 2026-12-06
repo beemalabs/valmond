@@ -153,5 +153,4 @@ const starterLooks = [
   },
 ];
 
-if (typeof module !== "undefined") module.exports = starterLooks;
-else window.VALMOND_LOOKS = starterLooks;
+export default starterLooks;
