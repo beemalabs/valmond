@@ -55,6 +55,37 @@ function Icon({ children, viewBox = "0 0 24 24" }) {
   return <svg className="icon" viewBox={viewBox} aria-hidden="true">{children}</svg>;
 }
 
+function QuantityControl({ value, label, onChange }) {
+  const quantity = Number(normalizedQuantity(value));
+  const setQuantity = (nextQuantity) => onChange(String(nextQuantity));
+
+  return <div className="quantity-control">
+    <button
+      type="button"
+      aria-label={`Decrease ${label}`}
+      disabled={quantity <= 1}
+      onClick={() => setQuantity(quantity - 1)}
+    ><Icon><path d="M5 12h14" /></Icon></button>
+    <input
+      type="number"
+      min="1"
+      max={MAX_ORDER_QUANTITY}
+      step="1"
+      value={value}
+      aria-label={label}
+      aria-invalid={validQuantity(value) ? undefined : "true"}
+      onChange={(event) => onChange(event.currentTarget.value)}
+      onBlur={(event) => onChange(normalizedQuantity(event.currentTarget.value))}
+    />
+    <button
+      type="button"
+      aria-label={`Increase ${label}`}
+      disabled={quantity >= MAX_ORDER_QUANTITY}
+      onClick={() => setQuantity(quantity + 1)}
+    ><Icon><path d="M12 5v14m-7-7h14" /></Icon></button>
+  </div>;
+}
+
 export function Storefront({ initialSite = null, preview = false }) {
   const slug = initialSite?.slug ?? storefrontSlug(window.location.pathname);
   const [site, setSite] = React.useState(initialSite);
@@ -752,23 +783,11 @@ export function Storefront({ initialSite = null, preview = false }) {
                     </fieldset>
                   </div>
                   <div className="piece__purchase"><span className="piece__price">{money(piece.price)}</span>
-                    <label className="piece__quantity"><span>Qty (1–99)</span><input
-                      type="number"
-                      min="1"
-                      max={MAX_ORDER_QUANTITY}
-                      step="1"
+                    <div className="piece__quantity"><span>Qty (1–99)</span><QuantityControl
                       value={quantityValue}
-                      aria-label={`Quantity for ${piece.name}`}
-                      aria-invalid={quantity ? undefined : "true"}
-                      onChange={(event) => {
-                        const value = event.currentTarget.value;
-                        setProductQuantities((current) => ({ ...current, [sizeKey]: value }));
-                      }}
-                      onBlur={(event) => {
-                        const value = normalizedQuantity(event.currentTarget.value);
-                        setProductQuantities((current) => ({ ...current, [sizeKey]: value }));
-                      }}
-                    /></label>
+                      label={`Quantity for ${piece.name}`}
+                      onChange={(value) => setProductQuantities((current) => ({ ...current, [sizeKey]: value }))}
+                    /></div>
                     <button className="piece__add" type="button" aria-label={bagButtonLabel} disabled={!selectedSize || !quantity} onClick={() => addPieceToBag(piece, pieceIndex)}>Add</button>
                   </div>
                 </li>;
@@ -782,23 +801,11 @@ export function Storefront({ initialSite = null, preview = false }) {
           : <p className="bag-empty" role="status">No products in the bag yet.</p>}
       </div>
       {((drawerMode === "look" && look.pieces.length > 0) || (drawerMode === "bag" && bag.length > 0) || drawerNotice) && <footer className="drawer__footer"><p className={`drawer-toast${drawerNotice ? " is-visible" : ""}`} role="status">{drawerNotice}</p>
-        {drawerMode === "look" && look.pieces.length > 0 && <label className="drawer-quantity"><span>Full look quantity (1–99)</span><input
-          type="number"
-          min="1"
-          max={MAX_ORDER_QUANTITY}
-          step="1"
+        {drawerMode === "look" && look.pieces.length > 0 && <div className="drawer-quantity"><span>Full look quantity (1–99)</span><QuantityControl
           value={lookQuantityValue}
-          aria-label="Quantity for the full look"
-          aria-invalid={validQuantity(lookQuantityValue) ? undefined : "true"}
-          onChange={(event) => {
-            const value = event.currentTarget.value;
-            setLookQuantities((current) => ({ ...current, [look.id]: value }));
-          }}
-          onBlur={(event) => {
-            const value = normalizedQuantity(event.currentTarget.value);
-            setLookQuantities((current) => ({ ...current, [look.id]: value }));
-          }}
-        /></label>}
+          label="Quantity for the full look"
+          onChange={(value) => setLookQuantities((current) => ({ ...current, [look.id]: value }))}
+        /></div>}
         {((drawerMode === "look" && look.pieces.length > 0) || (drawerMode === "bag" && bag.length > 0)) && <div className="drawer-total"><span className="editorial-label">{drawerMode === "bag" ? "Bag total" : `Full look × ${lookQuantity}`}</span><span className="drawer-total__price">{money(drawerMode === "bag" ? bag.reduce((sum, piece) => sum + piece.price * (piece.quantity ?? 1), 0) : look.pieces.reduce((sum, piece) => sum + piece.price, 0) * lookQuantity)}</span></div>}
         {drawerMode === "look" && look.pieces.length > 0 && <button id="add-full-look" className="drawer-buy" type="button" onClick={addLookToBag}><span>Add the full look</span><span aria-hidden="true">→</span></button>}
         {drawerMode === "bag" && bag.length > 0 && <button className="drawer-buy drawer-buy--center" type="button" onClick={startCheckout}><span className="drawer-buy__label">Checkout</span></button>}
