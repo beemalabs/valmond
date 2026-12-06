@@ -177,6 +177,8 @@ export function Editor() {
   const [resetImages, setResetImages] = React.useState({});
   const [scenePreviewIndex, setScenePreviewIndex] = React.useState(0);
   const [wordColorEdit, setWordColorEdit] = React.useState(null);
+  const [shopifyConnection, setShopifyConnection] = React.useState(null);
+  const [shopifyStatusError, setShopifyStatusError] = React.useState("");
 
   React.useEffect(() => {
     const stylesheet = document.createElement("link");
@@ -226,6 +228,23 @@ export function Editor() {
   }, []);
 
   React.useEffect(() => { loadSession(); }, [loadSession]);
+
+  React.useEffect(() => {
+    if (authenticated !== true) {
+      setShopifyConnection(null);
+      setShopifyStatusError("");
+      return undefined;
+    }
+    let active = true;
+    api("/api/editor/shopify/status")
+      .then((value) => { if (active) setShopifyConnection(value); })
+      .catch((reason) => {
+        if (!active) return;
+        if (reason.status === 401) setAuthenticated(false);
+        else setShopifyStatusError(reason.message);
+      });
+    return () => { active = false; };
+  }, [authenticated]);
 
   async function submit(event) {
     event.preventDefault();
@@ -316,6 +335,22 @@ export function Editor() {
         "earlier-scene": "Image scene order updated.",
         "later-scene": "Image scene order updated.",
       })[notice] ?? "Draft updated."}</p>}
+      {isSettings && <section className="integration-panel" aria-labelledby="shopify-heading">
+        <div><h2 id="shopify-heading">Shopify connection</h2>
+          {shopifyConnection?.connected
+            ? <p>Connected to <strong>{shopifyConnection.shopDomain}</strong>. Product import and checkout setup are separate next steps.</p>
+            : <p>Connect a Shopify store to authorize Valmond to read its products.</p>}
+          {shopifyConnection?.configured === false && <p className="field-hint">The server needs Shopify credentials and a token encryption key before a store can connect.</p>}
+          {new URLSearchParams(window.location.search).get("shopify") === "connected" && <p className="notice" role="status">Shopify store connected.</p>}
+          {shopifyStatusError && <p className="notice notice-error" role="alert">{shopifyStatusError}</p>}
+        </div>
+        <form className="shopify-connect" method="post" action="/api/editor/shopify/connect">
+          <label className="field"><span>Shopify store domain</span>
+            <input name="shop" type="text" defaultValue={shopifyConnection?.shopDomain ?? ""} placeholder="your-store.myshopify.com" pattern="[A-Za-z0-9][A-Za-z0-9-]*[.]myshopify[.]com" required maxLength={100} disabled={shopifyConnection?.configured === false} />
+          </label>
+          <button className="button primary" type="submit" disabled={!shopifyConnection?.configured}>{shopifyConnection?.connected ? "Reconnect Shopify" : "Connect Shopify"}</button>
+        </form>
+      </section>}
       <form id="editor-form" className="editor-layout" onSubmit={submit} key={`${site.draft_version}-${selectedPanel}`}>
         <input type="hidden" name="panel" value={selectedPanel} />
         <input type="hidden" name="version" value={site.draft_version} />

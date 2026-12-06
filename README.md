@@ -34,7 +34,7 @@ Choose **Store settings** to edit the brand, season, and storefront copy. Choose
 
 **Save draft** saves the current edits. **Preview draft** saves and opens a private React storefront preview. **Publish** saves the current edits and makes the full draft available to shoppers. Switching editor sections also saves your edits.
 
-The drawer uses the template's demo shopping bag. The editor stores Shopify product IDs for the commerce integration.
+In **Store settings**, connect a Shopify store with its `*.myshopify.com` domain. Valmond authorizes the connection to read products and encrypts the expiring Shopify access and refresh tokens in its database. Product import, variant mapping, token refresh, and checkout are not yet wired to this connection. The drawer still uses the template's demo shopping bag.
 
 ## Host the app
 
@@ -53,9 +53,13 @@ Create a PostgreSQL database and a private R2 bucket. Add the following server-s
 | `R2_ENDPOINT` | R2 S3 API endpoint, such as `https://<account-id>.r2.cloudflarestorage.com`. |
 | `R2_BUCKET` | Private bucket name. |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | The paired S3 Access Key ID (32 characters) and Secret Access Key created for this bucket. |
+| `SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET` | Shopify app credentials from the Shopify Dev Dashboard. |
+| `SHOPIFY_TOKEN_ENCRYPTION_KEY` | Base64-encoded 32-byte key used to encrypt Shopify access and refresh tokens at rest. Generate with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"` and keep it stable; losing it makes stored Shopify tokens unreadable. |
 | `PG_POOL_MAX` | Optional maximum PostgreSQL connections per app instance; defaults to `10`. |
 | `VALMOND_DATA_DIR` | Local SQLite directory only. Defaults to `.valmond-data` in the repo. |
 | `VALMOND_EDITOR_EMAIL`, `VALMOND_EDITOR_PASSWORD` | First-run credentials for `/editor`. The database keeps the password hash. |
+
+For Shopify, set the Dev Dashboard version's App URL to `https://shopify.dev/apps/default-app-home` and its allowed redirection URL to `https://your-valmond-domain.com/api/shopify/callback`, replacing the example domain with the HTTPS origin in `VALMOND_PUBLIC_ORIGIN`. Configure the app with the `read_products` scope and the legacy OAuth install flow. The connection form appears in **Store settings** after these server-side credentials and the encryption key are configured.
 
 Database tables are created automatically when the app starts. Before migrating an existing local installation, back up `.valmond-data`, create a fresh PostgreSQL database and R2 bucket, and set `DATABASE_URL`, `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` in the migration shell. Then run:
 
@@ -64,6 +68,6 @@ $env:VALMOND_SQLITE_PATH = ".valmond-data\valmond.sqlite"
 npm run db:migrate:postgres
 ```
 
-The migration command copies store drafts, published content, merchant password hashes, sessions, and uploaded images. It refuses to overwrite a non-empty PostgreSQL database. After confirming the migrated data, configure the same PostgreSQL and R2 variables on the hosted web service. Keep the SQLite backup until the remote storefront and editor have been verified.
+The migration command copies store drafts, published content, merchant password hashes, sessions, Shopify connections, and uploaded images. It refuses to overwrite a non-empty PostgreSQL database. After confirming the migrated data, configure the same PostgreSQL, R2, and Shopify token encryption variables on the hosted web service. Keep the SQLite backup until the remote storefront and editor have been verified.
 
 Use one app instance during initial deployment. Run `npm test` to verify the focused automated tests.

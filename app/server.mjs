@@ -60,7 +60,18 @@ if (process.argv[2] === "add-merchant") {
 
   const server = createServer(
     { requestTimeout: 60000, headersTimeout: 15000 },
-    createRequestHandler({ publicRoot, clientRoot, store, publicOrigin, mediaStorage }),
+    createRequestHandler({
+      publicRoot,
+      clientRoot,
+      store,
+      publicOrigin,
+      mediaStorage,
+      shopify: {
+        clientId: process.env.SHOPIFY_CLIENT_ID,
+        clientSecret: process.env.SHOPIFY_CLIENT_SECRET,
+        tokenEncryptionKey: process.env.SHOPIFY_TOKEN_ENCRYPTION_KEY,
+      },
+    }),
   );
   const host = process.env.VALMOND_HOST || "127.0.0.1";
   const port = Number(process.env.PORT || 3000);

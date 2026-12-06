@@ -1,7 +1,15 @@
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
+import { createHash, randomBytes } from "node:crypto";
 import { editDraft, imageLimit, maxLookScenes, selectPanel } from "../editor/draft.mjs";
 import { createLocalMediaStorage } from "../media-storage.mjs";
+import {
+  encryptShopifyToken,
+  hashShopifyState,
+  normalizeShopifyDomain,
+  validateShopifyTokenEncryptionKey,
+  verifyShopifyHmac,
+} from "../shopify.mjs";
 import { FormError, isEmail, isSlug } from "../validation.mjs";
 import { passwordMatches, sessionAge } from "../db/store.mjs";
 
@@ -19,7 +27,15 @@ const validIntents = new Set([
 ]);
 const signInPeriod = 10 * 60 * 1000;
 
-export function createRequestHandler({ publicRoot, clientRoot, store, publicOrigin, mediaStorage = createLocalMediaStorage() }) {
+export function createRequestHandler({
+  publicRoot,
+  clientRoot,
+  store,
+  publicOrigin,
+  mediaStorage = createLocalMediaStorage(),
+  shopify = {},
+  shopifyFetch = fetch,
+}) {
   const signInAttempts = new Map();
   const cookieSuffix = `Path=/; HttpOnly; SameSite=Lax${publicOrigin?.startsWith("https:") ? "; Secure" : ""}`;
   const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
@@ -51,6 +67,15 @@ export function createRequestHandler({ publicRoot, clientRoot, store, publicOrig
       type: "application/json; charset=utf-8",
       ...options,
     });
+  }
+
+  function redirect(res, location, status = 303) {
+    res.writeHead(status, { Location: location, "Cache-Control": "no-store" });
+    res.end();
+  }
+
+  function shopifyCallbackError(req, res, status, message) {
+    return send(req, res, status, `<!doctype html><title>Shopify connection failed</title><h1>Shopify connection failed</h1><p>${message}</p><a href="/editor">Return to Valmond</a>`);
   }
 
   function notFound(req, res) {
@@ -233,8 +258,125 @@ export function createRequestHandler({ publicRoot, clientRoot, store, publicOrig
     });
   }
 
+  function shopifyReady() {
+    return Boolean(shopify.clientId && shopify.clientSecret && shopify.tokenEncryptionKey && publicOrigin);
+  }
+
+  function shopifyEncryptionReady() {
+    if (!shopifyReady()) return false;
+    const origin = new URL(publicOrigin);
+    const localOrigin = /^(?:localhost|127\.0\.0\.1|\[::1\])$/i.test(origin.hostname);
+    if (origin.protocol !== "https:" && !localOrigin) return false;
+    try {
+      validateShopifyTokenEncryptionKey(shopify.tokenEncryptionKey);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function beginShopifyConnection(req, res) {
+    requireSameOrigin(req);
+    const form = await readForm(req, 4096);
+    const shopDomain = normalizeShopifyDomain(form.get("shop"));
+    if (!shopDomain) throw new FormError("Enter your Shopify myshopify.com domain, such as example.myshopify.com.", "shop");
+
+    const session = sessionToken(req);
+    const slug = await store.sessionSite(session);
+    if (!slug) return sendJson(req, res, 401, { error: { message: "Sign in to continue." } });
+    if (!shopifyEncryptionReady()) {
+      return sendJson(req, res, 503, { error: { message: "Shopify connection is not configured on this Valmond server yet." } });
+    }
+    const currentConnection = await store.shopifyConnection(slug);
+    if (currentConnection && currentConnection.shop_domain !== shopDomain) {
+      return sendJson(req, res, 409, { error: { message: "This Valmond storefront is already connected to a different Shopify store." } });
+    }
+
+    const state = randomBytes(32).toString("hex");
+    await store.createShopifyOAuthState(
+      hashShopifyState(state),
+      slug,
+      createHash("sha256").update(session).digest("hex"),
+      shopDomain,
+      Date.now() + 10 * 60 * 1000,
+    );
+    const callback = new URL("/api/shopify/callback", publicOrigin);
+    const authorization = new URL(`https://${shopDomain}/admin/oauth/authorize`);
+    authorization.search = new URLSearchParams({
+      client_id: shopify.clientId,
+      scope: "read_products",
+      redirect_uri: callback.toString(),
+      state,
+    }).toString();
+    return redirect(res, authorization.toString());
+  }
+
+  async function completeShopifyConnection(req, res, url) {
+    const params = url.searchParams;
+    if (!shopifyEncryptionReady()) return shopifyCallbackError(req, res, 503, "Shopify credentials and token encryption are not configured.");
+    if (!verifyShopifyHmac(params, shopify.clientSecret)) {
+      return shopifyCallbackError(req, res, 400, "The Shopify response could not be verified. Start the connection again.");
+    }
+
+    const shopDomain = normalizeShopifyDomain(params.get("shop"));
+    const code = params.get("code");
+    const state = params.get("state");
+    const session = sessionToken(req);
+    if (!shopDomain || !code || !state || !session) {
+      return shopifyCallbackError(req, res, 400, "The Shopify response is incomplete. Start the connection again.");
+    }
+    const slug = await store.sessionSite(session);
+    if (!slug) return shopifyCallbackError(req, res, 401, "Your Valmond session expired. Sign in and connect Shopify again.");
+
+    const pending = await store.consumeShopifyOAuthState(
+      hashShopifyState(state),
+      createHash("sha256").update(session).digest("hex"),
+    );
+    if (!pending || pending.site_slug !== slug || pending.shop_domain !== shopDomain) {
+      return shopifyCallbackError(req, res, 400, "This Shopify connection request expired or is no longer valid. Start again.");
+    }
+
+    const response = await shopifyFetch(`https://${shopDomain}/admin/oauth/access_token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      body: new URLSearchParams({
+        client_id: shopify.clientId,
+        client_secret: shopify.clientSecret,
+        code,
+        expiring: "1",
+      }),
+    });
+    if (!response.ok) {
+      console.error(`Shopify token exchange failed with HTTP ${response.status} for ${shopDomain}.`);
+      return shopifyCallbackError(req, res, 502, "Shopify could not complete authorization. Start the connection again.");
+    }
+
+    const tokens = await response.json();
+    const scopes = typeof tokens?.scope === "string" ? tokens.scope.split(",").map((scope) => scope.trim()) : [];
+    if (typeof tokens?.access_token !== "string" || typeof tokens?.refresh_token !== "string"
+      || !Number.isFinite(tokens?.expires_in) || tokens.expires_in <= 0
+      || !Number.isFinite(tokens?.refresh_token_expires_in) || tokens.refresh_token_expires_in <= 0
+      || !scopes.includes("read_products")) {
+      console.error(`Shopify returned an incomplete token response for ${shopDomain}.`);
+      return shopifyCallbackError(req, res, 502, "Shopify did not grant the required product access. Check the app version scopes and try again.");
+    }
+
+    await store.saveShopifyConnection(slug, {
+      shopDomain,
+      accessToken: encryptShopifyToken(tokens.access_token, shopify.tokenEncryptionKey),
+      refreshToken: encryptShopifyToken(tokens.refresh_token, shopify.tokenEncryptionKey),
+      accessTokenExpiresAt: Date.now() + tokens.expires_in * 1000,
+      refreshTokenExpiresAt: Date.now() + tokens.refresh_token_expires_in * 1000,
+      scope: scopes.join(","),
+    });
+    return redirect(res, "/editor?shopify=connected");
+  }
+
   async function apiRoute(req, res, url) {
     const { pathname } = url;
+    if (req.method === "GET" && pathname === "/api/shopify/callback") {
+      return completeShopifyConnection(req, res, url);
+    }
     const storefront = /^\/api\/storefront\/([a-z0-9-]+)\/?$/.exec(pathname);
     if (req.method === "GET" && storefront) {
       const content = await store.published(storefront[1]);
@@ -248,7 +390,19 @@ export function createRequestHandler({ publicRoot, clientRoot, store, publicOrig
       if (!slug) return sendJson(req, res, 401, { error: { message: "Sign in to continue." } });
       return sendJson(req, res, 200, editorSnapshot(await store.site(slug)));
     }
+    if (req.method === "GET" && pathname === "/api/editor/shopify/status") {
+      const slug = await store.sessionSite(sessionToken(req));
+      if (!slug) return sendJson(req, res, 401, { error: { message: "Sign in to continue." } });
+      const connection = await store.shopifyConnection(slug);
+      return sendJson(req, res, 200, {
+        configured: shopifyEncryptionReady(),
+        connected: Boolean(connection),
+        shopDomain: connection?.shop_domain ?? null,
+        scopes: connection?.scope ?? "",
+      });
+    }
     if (req.method === "POST" && pathname === "/api/editor/login") return apiLogin(req, res);
+    if (req.method === "POST" && pathname === "/api/editor/shopify/connect") return beginShopifyConnection(req, res);
     if (req.method === "POST" && pathname === "/api/editor/logout") {
       requireSameOrigin(req);
       await store.deleteSession(sessionToken(req));

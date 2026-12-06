@@ -51,6 +51,31 @@ export function openStore(directory) {
   const getSession = db.prepare("SELECT site_slug FROM sessions WHERE token_hash = ? AND expires_at > ?");
   const endSession = db.prepare("DELETE FROM sessions WHERE token_hash = ?");
   const expireSessions = db.prepare("DELETE FROM sessions WHERE expires_at <= ?");
+  const expireShopifyStates = db.prepare("DELETE FROM shopify_oauth_states WHERE expires_at <= ?");
+  const insertShopifyState = db.prepare(`
+    INSERT INTO shopify_oauth_states (state_hash, site_slug, session_hash, shop_domain, expires_at)
+    VALUES (?, ?, ?, ?, ?)
+  `);
+  const consumeShopifyState = db.prepare(`
+    DELETE FROM shopify_oauth_states
+    WHERE state_hash = ? AND session_hash = ? AND expires_at > ?
+    RETURNING site_slug, shop_domain
+  `);
+  const findShopifyConnection = db.prepare("SELECT * FROM shopify_connections WHERE site_slug = ?");
+  const saveShopifyConnection = db.prepare(`
+    INSERT INTO shopify_connections (
+      site_slug, shop_domain, access_token, refresh_token,
+      access_token_expires_at, refresh_token_expires_at, scope, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (site_slug) DO UPDATE SET
+      shop_domain = excluded.shop_domain,
+      access_token = excluded.access_token,
+      refresh_token = excluded.refresh_token,
+      access_token_expires_at = excluded.access_token_expires_at,
+      refresh_token_expires_at = excluded.refresh_token_expires_at,
+      scope = excluded.scope,
+      updated_at = excluded.updated_at
+  `);
   const saveDraft = db.prepare("UPDATE sites SET draft = ?, draft_version = ? WHERE slug = ?");
   const publishDraft = db.prepare(`
     UPDATE sites SET published = draft, published_version = draft_version
@@ -115,6 +140,32 @@ export function openStore(directory) {
 
     deleteSession(token) {
       if (token) endSession.run(hashToken(token));
+    },
+
+    createShopifyOAuthState(stateHash, slug, sessionHash, shopDomain, expiresAt) {
+      expireShopifyStates.run(Date.now());
+      insertShopifyState.run(stateHash, slug, sessionHash, shopDomain, expiresAt);
+    },
+
+    consumeShopifyOAuthState(stateHash, sessionHash) {
+      return consumeShopifyState.get(stateHash, sessionHash, Date.now());
+    },
+
+    shopifyConnection(slug) {
+      return findShopifyConnection.get(slug);
+    },
+
+    saveShopifyConnection(slug, connection) {
+      saveShopifyConnection.run(
+        slug,
+        connection.shopDomain,
+        connection.accessToken,
+        connection.refreshToken,
+        connection.accessTokenExpiresAt,
+        connection.refreshTokenExpiresAt,
+        connection.scope,
+        Date.now(),
+      );
     },
 
     save(slug, expectedVersion, draft, images, publish) {

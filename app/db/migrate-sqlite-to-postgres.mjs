@@ -23,7 +23,7 @@ try {
           OR draft IS DISTINCT FROM $1::jsonb
           OR published IS DISTINCT FROM $1::jsonb
           OR published_version IS DISTINCT FROM 1
-     ) AS value`,
+     ) OR EXISTS (SELECT 1 FROM shopify_connections) AS value`,
     [starterJson],
   );
   if (occupied.rows[0].value) {
@@ -39,6 +39,12 @@ try {
   const sites = source.prepare("SELECT * FROM sites ORDER BY slug").all();
   const sessions = source.prepare("SELECT * FROM sessions").all();
   const images = source.prepare("SELECT id, site_slug, type, bytes, is_public FROM media").all();
+  const hasShopifyConnections = Boolean(source.prepare(
+    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'shopify_connections'",
+  ).get());
+  const shopifyConnections = hasShopifyConnections
+    ? source.prepare("SELECT * FROM shopify_connections").all()
+    : [];
 
   for (const image of images) {
     await mediaStorage.put({ ...image, bytes: Buffer.from(image.bytes) });
@@ -64,6 +70,25 @@ try {
         [session.token_hash, session.site_slug, session.expires_at],
       );
     }
+    for (const connection of shopifyConnections) {
+      await client.query(
+        `INSERT INTO shopify_connections (
+           site_slug, shop_domain, access_token, refresh_token,
+           access_token_expires_at, refresh_token_expires_at, scope, updated_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (site_slug) DO NOTHING`,
+        [
+          connection.site_slug,
+          connection.shop_domain,
+          connection.access_token,
+          connection.refresh_token,
+          connection.access_token_expires_at,
+          connection.refresh_token_expires_at,
+          connection.scope,
+          connection.updated_at,
+        ],
+      );
+    }
     for (const image of images) {
       await client.query(
         `INSERT INTO media (id, site_slug, type, object_key, is_public)
@@ -79,7 +104,7 @@ try {
     client.release();
   }
 
-  console.log(`Migrated ${sites.length} stores, ${images.length} images, and ${sessions.length} sessions.`);
+  console.log(`Migrated ${sites.length} stores, ${images.length} images, ${sessions.length} sessions, and ${shopifyConnections.length} Shopify connections.`);
 } finally {
   source.close();
   await pool.end();

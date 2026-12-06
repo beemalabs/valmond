@@ -34,6 +34,24 @@ const schema = `
   );
   CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
   CREATE INDEX IF NOT EXISTS media_site ON media(site_slug);
+  CREATE TABLE IF NOT EXISTS shopify_oauth_states (
+    state_hash TEXT PRIMARY KEY,
+    site_slug TEXT NOT NULL REFERENCES sites(slug) ON DELETE CASCADE,
+    session_hash TEXT NOT NULL,
+    shop_domain TEXT NOT NULL,
+    expires_at BIGINT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS shopify_connections (
+    site_slug TEXT PRIMARY KEY REFERENCES sites(slug) ON DELETE CASCADE,
+    shop_domain TEXT NOT NULL UNIQUE,
+    access_token TEXT NOT NULL,
+    refresh_token TEXT NOT NULL,
+    access_token_expires_at BIGINT NOT NULL,
+    refresh_token_expires_at BIGINT NOT NULL,
+    scope TEXT NOT NULL,
+    updated_at BIGINT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS shopify_oauth_expiry ON shopify_oauth_states(expires_at);
   INSERT INTO schema_migrations (version) VALUES (1) ON CONFLICT (version) DO NOTHING;
 `;
 
@@ -134,6 +152,53 @@ export async function openPostgresStore(connectionString) {
     },
     async deleteSession(token) {
       if (token) await pool.query("DELETE FROM sessions WHERE token_hash = $1", [hashToken(token)]);
+    },
+    async createShopifyOAuthState(stateHash, slug, sessionHash, shopDomain, expiresAt) {
+      await pool.query("DELETE FROM shopify_oauth_states WHERE expires_at <= $1", [Date.now()]);
+      await pool.query(
+        `INSERT INTO shopify_oauth_states (state_hash, site_slug, session_hash, shop_domain, expires_at)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [stateHash, slug, sessionHash, shopDomain, expiresAt],
+      );
+    },
+    async consumeShopifyOAuthState(stateHash, sessionHash) {
+      const { rows } = await pool.query(
+        `DELETE FROM shopify_oauth_states
+         WHERE state_hash = $1 AND session_hash = $2 AND expires_at > $3
+         RETURNING site_slug, shop_domain`,
+        [stateHash, sessionHash, Date.now()],
+      );
+      return rows[0];
+    },
+    async shopifyConnection(slug) {
+      const { rows } = await pool.query("SELECT * FROM shopify_connections WHERE site_slug = $1", [slug]);
+      return rows[0];
+    },
+    async saveShopifyConnection(slug, connection) {
+      await pool.query(
+        `INSERT INTO shopify_connections (
+           site_slug, shop_domain, access_token, refresh_token,
+           access_token_expires_at, refresh_token_expires_at, scope, updated_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (site_slug) DO UPDATE SET
+           shop_domain = EXCLUDED.shop_domain,
+           access_token = EXCLUDED.access_token,
+           refresh_token = EXCLUDED.refresh_token,
+           access_token_expires_at = EXCLUDED.access_token_expires_at,
+           refresh_token_expires_at = EXCLUDED.refresh_token_expires_at,
+           scope = EXCLUDED.scope,
+           updated_at = EXCLUDED.updated_at`,
+        [
+          slug,
+          connection.shopDomain,
+          connection.accessToken,
+          connection.refreshToken,
+          connection.accessTokenExpiresAt,
+          connection.refreshTokenExpiresAt,
+          connection.scope,
+          Date.now(),
+        ],
+      );
     },
     async save(slug, expectedVersion, draft, images, publish) {
       const client = await pool.connect();

@@ -202,6 +202,23 @@ h2 { font-size: 1.85rem; }
   color: var(--error);
 }
 
+.integration-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(17rem, .8fr);
+  align-items: end;
+  gap: 1rem 2rem;
+  margin-block-start: 1.2rem;
+  padding: clamp(1rem, 2.7vw, 1.5rem);
+  border: 1px solid var(--rule);
+  background: var(--surface);
+}
+
+.integration-panel h2 { margin-block-end: .4rem; font-size: 1.35rem; }
+.integration-panel p { color: var(--muted); }
+.integration-panel .notice { margin-block: .6rem 0; }
+.shopify-connect { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }
+.shopify-connect .field { flex: 1 1 15rem; }
+
 .editor-layout {
   display: grid;
   grid-template-columns: minmax(13.5rem, 17rem) minmax(0, 1fr);
@@ -507,6 +524,7 @@ input[type="checkbox"] { accent-color: var(--action); }
 @media (max-width: 49rem) {
   .editor-width { inline-size: calc(100% - 2rem); }
   .editor-layout { grid-template-columns: minmax(0, 1fr); }
+  .integration-panel { grid-template-columns: minmax(0, 1fr); }
   .look-rail h2 { margin-block-start: .75rem; }
   .look-list { display: flex; gap: .25rem; overflow-x: auto; padding: 4px; }
   .look-list li { flex: 0 0 9.5rem; }
