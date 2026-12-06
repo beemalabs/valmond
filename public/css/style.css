@@ -1567,7 +1567,8 @@ html:not(.js) :is(.collection-filters, .house-marquee__toggle, .shop-button, .he
 }
 
 .drawer-buy:focus-visible { outline-color: var(--carbon); outline-offset: 3px; }
-.drawer-buy:not(.drawer-buy--center) > :last-child { font-size: 1rem; letter-spacing: 0; }
+.drawer-buy:not(.drawer-buy--center) { position: relative; justify-content: center; }
+.drawer-buy:not(.drawer-buy--center) > :last-child { position: absolute; inset-block-start: 50%; inset-inline-end: .9rem; transform: translateY(-50%); font-size: 1rem; letter-spacing: 0; }
 .drawer-buy--center { position: relative; display: block; }
 .drawer-buy__label {
   position: absolute;
