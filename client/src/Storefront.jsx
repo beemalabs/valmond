@@ -707,6 +707,11 @@ export function Storefront({ initialSite = null, preview = false }) {
                 </div>
                 <div className="look-card__caption"><span className="look-card__eyebrow">{item.gender} — {item.category}</span><h3 className="look-card__title">{item.title}</h3><span className="look-card__view">Explore <span aria-hidden="true">→</span></span></div>
               </a>
+              {lookScenes(item).length > 1 && <div className="look-card__scene-controls" role="group" aria-label={`${item.title} scenes`}>
+                <button className="look-card__scene-control" type="button" aria-label={`Previous scene for ${item.title}`} onClick={() => changeScene(item, -1)}><Icon><path d="M19 12H5m6 6-6-6 6-6" /></Icon></button>
+                <span aria-live="polite" aria-atomic="true">Scene {sceneIndexFor(item) + 1} of {lookScenes(item).length}</span>
+                <button className="look-card__scene-control" type="button" aria-label={`Next scene for ${item.title}`} onClick={() => changeScene(item, 1)}><Icon><path d="M5 12h14m-6-6 6 6-6 6" /></Icon></button>
+              </div>}
               <button className="look-card__shop" type="button" aria-label={`Shop the look: ${item.title}`} aria-haspopup="dialog" disabled={Boolean(transition) && itemIndex !== index} onClick={() => {
                 selectLook(itemIndex);
                 openLookDrawer();
