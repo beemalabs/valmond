@@ -1,6 +1,8 @@
 import React from "react";
 import { api, modelSource, storefrontSlug, worldSource } from "./api.js";
 
+const COLLECTION_PAGE_SIZE = 6;
+
 function money(value) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(value);
 }
@@ -24,6 +26,7 @@ export function Storefront({ initialSite = null, preview = false }) {
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
   const [filter, setFilter] = React.useState("all");
+  const [collectionPage, setCollectionPage] = React.useState(1);
   const [search, setSearch] = React.useState("");
   const [activeDialog, setActiveDialog] = React.useState("");
   const [drawerMode, setDrawerMode] = React.useState("look");
@@ -195,7 +198,7 @@ export function Storefront({ initialSite = null, preview = false }) {
       observer.observe(card);
     });
     return () => observer.disconnect();
-  }, [filter, search, site]);
+  }, [collectionPage, filter, search, site]);
 
   React.useEffect(() => {
     const marquee = marqueeRef.current;
@@ -314,6 +317,10 @@ export function Storefront({ initialSite = null, preview = false }) {
   }, [site]);
 
   React.useEffect(() => {
+    setCollectionPage(1);
+  }, [site]);
+
+  React.useEffect(() => {
     const header = document.querySelector(".site-header");
     const runway = runwayRef.current;
     if (!header || !runway) return undefined;
@@ -343,6 +350,25 @@ export function Storefront({ initialSite = null, preview = false }) {
       return !query || searchableFields
         .join(" ").toLowerCase().includes(query);
     });
+  const pageCount = Math.max(1, Math.ceil(filteredLooks.length / COLLECTION_PAGE_SIZE));
+  const currentPage = Math.min(collectionPage, pageCount);
+  const pageLooks = filteredLooks.slice(
+    (currentPage - 1) * COLLECTION_PAGE_SIZE,
+    currentPage * COLLECTION_PAGE_SIZE,
+  );
+  const firstVisibleLook = filteredLooks.length ? (currentPage - 1) * COLLECTION_PAGE_SIZE + 1 : 0;
+  const lastVisibleLook = Math.min(currentPage * COLLECTION_PAGE_SIZE, filteredLooks.length);
+  const changeFilter = (value) => {
+    setFilter(value);
+    setCollectionPage(1);
+  };
+  const changeCollectionPage = (page) => {
+    setCollectionPage(page);
+    collectionGridRef.current?.scrollIntoView({
+      behavior: reducedMotion ? "auto" : "smooth",
+      block: "start",
+    });
+  };
   const searchQuery = search.trim().toLowerCase();
   const searchResults = looks.flatMap((item, itemIndex) => {
     const lookFields = [item.title, item.word, item.gender, item.category, item.description];
@@ -458,10 +484,10 @@ export function Storefront({ initialSite = null, preview = false }) {
     <header className="site-header" id="site-header">
       <a className="brand" href="#runway" aria-label={`${site.draft.brand} runway`}>{site.draft.brand}</a>
       <nav className="site-nav" aria-label="Main navigation">
-        <a href="#collection" onClick={() => setFilter("men")}>Men</a>
-        <a href="#collection" onClick={() => setFilter("women")}>Women</a>
-        <a href="#collection" onClick={() => setFilter("all")}>Collections</a>
-        <a href="#collection" onClick={() => setFilter("all")}>New Arrivals</a>
+        <a href="#collection" onClick={() => changeFilter("men")}>Men</a>
+        <a href="#collection" onClick={() => changeFilter("women")}>Women</a>
+        <a href="#collection" onClick={() => changeFilter("all")}>Collections</a>
+        <a href="#collection" onClick={() => changeFilter("all")}>New Arrivals</a>
       </nav>
       <div className="header-actions">
         <button className="header-action" type="button" aria-label="Search" onClick={() => setActiveDialog("search")}>
@@ -543,12 +569,12 @@ export function Storefront({ initialSite = null, preview = false }) {
             <h2 className="collection__title" id="collection-title">{site.draft.collectionTitle}</h2>
             <div className="collection__bar"><p>{site.draft.collectionDescription}</p>
               <div className="collection-filters" role="group" aria-label="Filter the collection">
-                {["all", "men", "women"].map((item) => <button className="filter-chip" type="button" key={item} aria-pressed={filter === item} onClick={() => setFilter(item)}>{item === "all" ? "All" : item[0].toUpperCase() + item.slice(1)}</button>)}
+                {["all", "men", "women"].map((item) => <button className="filter-chip" type="button" key={item} aria-pressed={filter === item} onClick={() => changeFilter(item)}>{item === "all" ? "All" : item[0].toUpperCase() + item.slice(1)}</button>)}
               </div>
             </div>
           </div>
           <div className="collection-grid" id="collection-grid" ref={collectionGridRef}>
-            {filteredLooks.map(({ item, itemIndex }) => <article className="look-card" key={item.id} style={{
+            {pageLooks.map(({ item, itemIndex }) => <article className="look-card" key={item.id} style={{
               "--card-shade": item.shade,
               "--card-word": item.word_c,
               "--card-ink": item.ink,
@@ -565,6 +591,16 @@ export function Storefront({ initialSite = null, preview = false }) {
             </article>)}
             {filteredLooks.length === 0 && <p className="search-empty">No looks match this search.</p>}
           </div>
+          {pageCount > 1 && <div className="collection-pagination">
+            <p className="collection-pagination__status" aria-live="polite">
+              Showing {firstVisibleLook}–{lastVisibleLook} of {filteredLooks.length} looks
+            </p>
+            <nav className="collection-pagination__controls" aria-label="Collection pages" aria-controls="collection-grid">
+              <button className="collection-pagination__button" type="button" disabled={currentPage === 1} onClick={() => changeCollectionPage(currentPage - 1)}>Previous</button>
+              <span className="collection-pagination__page" aria-current="page">Page {currentPage} of {pageCount}</span>
+              <button className="collection-pagination__button" type="button" disabled={currentPage === pageCount} onClick={() => changeCollectionPage(currentPage + 1)}>Next</button>
+            </nav>
+          </div>}
         </div>
       </section>
 
@@ -631,7 +667,7 @@ export function Storefront({ initialSite = null, preview = false }) {
 
     <dialog className="overlay search-dialog" ref={searchDialog} onClose={() => setActiveDialog((current) => current === "search" ? "" : current)} aria-labelledby="search-title">
       <div className="dialog-heading"><h2 className="dialog-title" id="search-title">Search the collection</h2><button className="dialog-close" type="button" onClick={closeDialog} aria-label="Close search"><Icon><path d="m6 6 12 12M18 6 6 18" /></Icon></button></div>
-      <form className="search-form" role="search" onSubmit={(event) => event.preventDefault()}><label className="visually-hidden" htmlFor="search-query">Search the collection</label><input id="search-query" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search looks, products, materials…" autoComplete="off" autoFocus /></form>
+      <form className="search-form" role="search" onSubmit={(event) => event.preventDefault()}><label className="visually-hidden" htmlFor="search-query">Search the collection</label><input id="search-query" type="search" value={search} onChange={(event) => { setSearch(event.target.value); setCollectionPage(1); }} placeholder="Search looks, products, materials…" autoComplete="off" autoFocus /></form>
       {!searchResults.length && <p className="search-empty" role="status">No looks or products match this search.</p>}
       <ul className="search-results" aria-label="Matching looks and products">{searchResults.map((result, resultIndex) => <li key={result.key}><a href="#runway" onClick={() => handleSearchResult(result)}><span className="search-results__number">{String(resultIndex + 1).padStart(2, "0")}</span><span className="search-results__content"><span className="search-results__title">{result.type === "product" ? result.piece.name : result.item.title}</span><span className="search-results__detail">{result.type === "product" ? `${result.piece.material} · ${money(result.piece.price)} · ${result.item.title}` : `${result.item.gender} · ${result.item.category}`}</span></span><span className="search-results__type">{result.type}</span></a></li>)}</ul>
     </dialog>
