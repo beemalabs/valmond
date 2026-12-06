@@ -101,4 +101,30 @@ test("Shopify OAuth binds state to the editor session and stores encrypted expir
     shopDomain: "atelier.myshopify.com",
     scopes: "read_products",
   });
+
+  await store.createShopifyOAuthState(
+    "pending-state-hash",
+    "valmond",
+    "session-hash",
+    "atelier.myshopify.com",
+    Date.now() + 60_000,
+  );
+  const disconnect = await request("/api/editor/shopify/disconnect", {
+    method: "POST",
+    redirect: "manual",
+    headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(),
+  });
+  assert.equal(disconnect.status, 303);
+  assert.equal(disconnect.headers.get("location"), "/editor?panel=settings&shopify=disconnected");
+  assert.equal(store.shopifyConnection("valmond"), undefined);
+  assert.equal(await store.consumeShopifyOAuthState("pending-state-hash", "session-hash"), undefined);
+
+  const disconnectedStatus = await request("/api/editor/shopify/status", { headers: { Cookie: cookie } });
+  assert.deepEqual(await disconnectedStatus.json(), {
+    configured: true,
+    connected: false,
+    shopDomain: null,
+    scopes: "",
+  });
 });

@@ -270,12 +270,15 @@ h2 { font-size: 1.85rem; }
 .integration-panel__content .notice { margin-block: 0; }
 
 .integration-panel__action { display: flex; align-items: center; padding: 1rem; border: 1px solid var(--rule); background: var(--paper); }
+.shopify-connect-actions { display: grid; inline-size: 100%; gap: .65rem; }
 .shopify-connect { display: grid; inline-size: 100%; gap: .75rem; }
 .shopify-connect .field { gap: .4rem; }
 .shopify-connect .field-hint { line-height: 1.4; }
 .shopify-connect .field-hint code { color: var(--ink); font-size: .9em; }
 .shopify-connect .button { inline-size: 100%; justify-content: space-between; gap: .8rem; }
 .shopify-connect .button svg { inline-size: 1.15rem; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.shopify-disconnect { display: grid; gap: .35rem; }
+.shopify-disconnect .button { inline-size: 100%; background: transparent; }
 
 .editor-layout {
   display: grid;

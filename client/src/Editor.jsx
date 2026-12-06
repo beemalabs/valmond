@@ -23,6 +23,7 @@ const shopifyFailureMessages = {
   "already-connected": "This Valmond storefront is already connected to a different Shopify store.",
   input: "Enter the store domain as store-name.myshopify.com.",
   server: "Valmond could not start the Shopify connection. Try again.",
+  disconnect: "Valmond could not disconnect the Shopify store. Try again.",
 };
 const sceneImageFields = [
   { name: "modelImage", label: "Model image", hint: "Use a cutout with a transparent background." },
@@ -267,7 +268,9 @@ export function Editor() {
     const reason = url.searchParams.get("reason");
     setShopifyFeedback(result === "connected"
       ? { success: true, message: "Shopify store connected successfully." }
-      : { success: false, message: shopifyFailureMessages[reason] ?? "Shopify connection failed. Check the store details and try again." });
+      : result === "disconnected"
+        ? { success: true, message: "Shopify store disconnected." }
+        : { success: false, message: shopifyFailureMessages[reason] ?? "Shopify connection failed. Check the store details and try again." });
     url.searchParams.delete("shopify");
     url.searchParams.delete("reason");
     window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
@@ -399,28 +402,36 @@ export function Editor() {
           {shopifyStatusError && <p className="notice notice-error" role="alert">{shopifyStatusError}</p>}
         </div>
         <div className="integration-panel__action">
-          <form className="shopify-connect" method="post" action="/api/editor/shopify/connect">
-            <label className="field"><span>Shopify store domain</span>
-              <input
-                key={shopifyConnection?.shopDomain ?? "unloaded"}
-                name="shop"
-                type="text"
-                defaultValue={shopifyConnection?.shopDomain ?? ""}
-                placeholder="your-store.myshopify.com"
-                pattern="[A-Za-z0-9][A-Za-z0-9-]*[.]myshopify[.]com"
-                required
-                maxLength={100}
-                disabled={shopifyConnection?.configured === false}
-                onInvalid={(event) => event.currentTarget.setCustomValidity("Enter only the store-name.myshopify.com domain, without https:// or a path.")}
-                onInput={(event) => event.currentTarget.setCustomValidity("")}
-              />
-              <span className="field-hint">Use the domain ending in <code>.myshopify.com</code> — no URL or path.</span>
-            </label>
-            <button className="button primary" type="submit" disabled={!shopifyConnection?.configured}>
-              {shopifyConnection?.connected ? "Reconnect store" : "Connect Shopify"}
-              <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="M4 10h11m-4-4 4 4-4 4" /></svg>
-            </button>
-          </form>
+          <div className="shopify-connect-actions">
+            <form className="shopify-connect" method="post" action="/api/editor/shopify/connect">
+              <label className="field"><span>Shopify store domain</span>
+                <input
+                  key={shopifyConnection?.shopDomain ?? "unloaded"}
+                  name="shop"
+                  type="text"
+                  defaultValue={shopifyConnection?.shopDomain ?? ""}
+                  placeholder="your-store.myshopify.com"
+                  pattern="[A-Za-z0-9][A-Za-z0-9-]*[.]myshopify[.]com"
+                  required
+                  maxLength={100}
+                  disabled={shopifyConnection?.configured === false}
+                  onInvalid={(event) => event.currentTarget.setCustomValidity("Enter only the store-name.myshopify.com domain, without https:// or a path.")}
+                  onInput={(event) => event.currentTarget.setCustomValidity("")}
+                />
+                <span className="field-hint">Use the domain ending in <code>.myshopify.com</code> — no URL or path.</span>
+              </label>
+              <button className="button primary" type="submit" disabled={!shopifyConnection?.configured}>
+                {shopifyConnection?.connected ? "Reconnect store" : "Connect Shopify"}
+                <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="M4 10h11m-4-4 4 4-4 4" /></svg>
+              </button>
+            </form>
+            {shopifyConnection?.connected && <form className="shopify-disconnect" method="post" action="/api/editor/shopify/disconnect" onSubmit={(event) => {
+              if (!window.confirm(`Disconnect ${shopifyConnection.shopDomain} from Valmond?`)) event.preventDefault();
+            }}>
+              <button className="button danger" type="submit">Disconnect store</button>
+              <span className="field-hint">Removes Valmond’s saved access. The app remains installed in Shopify.</span>
+            </form>}
+          </div>
         </div>
       </section>}
       <form id="editor-form" className="editor-layout" onSubmit={submit} key={`${site.draft_version}-${selectedPanel}`}>

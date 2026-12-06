@@ -200,6 +200,20 @@ export async function openPostgresStore(connectionString) {
         ],
       );
     },
+    async disconnectShopify(slug) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("DELETE FROM shopify_oauth_states WHERE site_slug = $1", [slug]);
+        await client.query("DELETE FROM shopify_connections WHERE site_slug = $1", [slug]);
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
     async save(slug, expectedVersion, draft, images, publish) {
       const client = await pool.connect();
       const content = JSON.stringify(draft);

@@ -34,7 +34,7 @@ Choose **Store settings** to edit the brand, season, and storefront copy. Choose
 
 **Save draft** saves the current edits. **Preview draft** saves and opens a private React storefront preview. **Publish** saves the current edits and makes the full draft available to shoppers. Switching editor sections also saves your edits.
 
-In **Store settings**, connect a Shopify store with its `*.myshopify.com` domain. Valmond authorizes the connection to read products and encrypts the expiring Shopify access and refresh tokens in its database. The editor shows a success or failure notice after Shopify returns you to Valmond. Product import, variant mapping, token refresh, and checkout are not yet wired to this connection. The drawer still uses the template's demo shopping bag.
+In **Store settings**, connect a Shopify store with its `*.myshopify.com` domain. Valmond authorizes the connection to read products and encrypts the expiring Shopify access and refresh tokens in its database. The editor shows a success or failure notice after Shopify returns you to Valmond. **Disconnect store** removes Valmond's saved connection and pending authorization attempts; it does not uninstall the app from Shopify. Product import, variant mapping, token refresh, and checkout are not yet wired to this connection. The drawer still uses the template's demo shopping bag.
 
 ## Host the app
 

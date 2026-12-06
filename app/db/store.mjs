@@ -62,6 +62,8 @@ export function openStore(directory) {
     RETURNING site_slug, shop_domain
   `);
   const findShopifyConnection = db.prepare("SELECT * FROM shopify_connections WHERE site_slug = ?");
+  const deleteShopifyConnection = db.prepare("DELETE FROM shopify_connections WHERE site_slug = ?");
+  const deleteShopifyStatesForSite = db.prepare("DELETE FROM shopify_oauth_states WHERE site_slug = ?");
   const saveShopifyConnection = db.prepare(`
     INSERT INTO shopify_connections (
       site_slug, shop_domain, access_token, refresh_token,
@@ -166,6 +168,18 @@ export function openStore(directory) {
         connection.scope,
         Date.now(),
       );
+    },
+
+    disconnectShopify(slug) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        deleteShopifyStatesForSite.run(slug);
+        deleteShopifyConnection.run(slug);
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
     },
 
     save(slug, expectedVersion, draft, images, publish) {

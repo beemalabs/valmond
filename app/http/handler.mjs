@@ -317,6 +317,15 @@ export function createRequestHandler({
     return redirect(res, authorization.toString());
   }
 
+  async function disconnectShopify(req, res) {
+    requireSameOrigin(req);
+    await readForm(req, 4096);
+    const slug = await store.sessionSite(sessionToken(req));
+    if (!slug) return shopifyFeedback(res, "failed", "session");
+    await store.disconnectShopify(slug);
+    return shopifyFeedback(res, "disconnected");
+  }
+
   async function completeShopifyConnection(req, res, url) {
     const params = url.searchParams;
     if (!shopifyEncryptionReady()) return shopifyCallbackError(res, "configuration");
@@ -427,6 +436,7 @@ export function createRequestHandler({
     }
     if (req.method === "POST" && pathname === "/api/editor/login") return apiLogin(req, res);
     if (req.method === "POST" && pathname === "/api/editor/shopify/connect") return beginShopifyConnection(req, res);
+    if (req.method === "POST" && pathname === "/api/editor/shopify/disconnect") return disconnectShopify(req, res);
     if (req.method === "POST" && pathname === "/api/editor/logout") {
       requireSameOrigin(req);
       await store.deleteSession(sessionToken(req));
@@ -520,6 +530,10 @@ export function createRequestHandler({
       if (req.url?.startsWith("/api/editor/shopify/connect")) {
         if (!(error instanceof FormError)) console.error(error);
         return shopifyFeedback(res, "failed", error instanceof FormError ? "input" : "server");
+      }
+      if (req.url?.startsWith("/api/editor/shopify/disconnect")) {
+        if (!(error instanceof FormError)) console.error("Could not disconnect the Shopify store.", error);
+        return shopifyFeedback(res, "failed", "disconnect");
       }
       if (error instanceof FormError) {
         if (req.url?.startsWith("/api/")) {
