@@ -1420,12 +1420,20 @@ html:not(.js) :is(.collection-filters, .house-marquee__toggle, .shop-button, .he
 }
 
 .drawer__hero {
+  display: block;
   position: relative;
   isolation: isolate;
   height: clamp(8rem, 21dvh, 11.5rem);
+  width: 100%;
+  padding: 0;
+  border: 0;
   overflow: hidden;
   background: var(--paper-deep);
+  text-align: left;
+  cursor: zoom-in;
 }
+
+.drawer__hero:focus-visible { outline: 1px solid var(--carbon); outline-offset: 3px; }
 
 .drawer__world {
   position: absolute;
@@ -1444,6 +1452,29 @@ html:not(.js) :is(.collection-filters, .house-marquee__toggle, .shop-button, .he
   transform: translateX(-50%);
   filter: drop-shadow(0 .5rem .71rem var(--model-shadow));
 }
+
+.scene-lightbox {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+  color: var(--cream);
+}
+
+.scene-lightbox[open] { display: grid; place-items: center; }
+.scene-lightbox::backdrop { background: rgba(0, 0, 0, .9); backdrop-filter: blur(4px); }
+.scene-lightbox__frame { position: relative; width: min(94vw, 82rem); height: min(88dvh, 62rem); overflow: hidden; background: var(--paper-deep); }
+.scene-lightbox__world { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scene-lightbox__model { position: absolute; bottom: 0; left: 50%; width: auto; height: 95%; max-width: 90%; transform: translateX(-50%); object-fit: contain; object-position: center bottom; filter: drop-shadow(0 .5rem .71rem var(--model-shadow)); }
+.scene-lightbox__close { position: absolute; z-index: 2; top: max(1rem, env(safe-area-inset-top)); right: max(1rem, env(safe-area-inset-right)); display: grid; width: 2.85rem; min-height: 2.85rem; place-items: center; padding: 0; border: 1px solid var(--paper-rule); background: var(--paper); color: var(--carbon); cursor: pointer; }
+.scene-lightbox__close:hover { background: var(--paper-deep); }
+.scene-lightbox__close:focus-visible { outline: 1px solid var(--cream); outline-offset: 3px; }
+.scene-lightbox__close .icon { width: 1.15rem; height: 1.15rem; }
 
 .scene-switcher { display: flex; align-items: center; justify-content: center; gap: .75rem; min-height: 2.8rem; color: var(--paper-ink-muted); font-size: .72rem; }
 .scene-switcher__button { display: grid; width: 2.35rem; min-height: 2.35rem; place-items: center; padding: 0; border: 1px solid var(--paper-rule); background: transparent; color: var(--carbon); cursor: pointer; }

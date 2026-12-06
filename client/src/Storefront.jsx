@@ -112,10 +112,12 @@ export function Storefront({ initialSite = null, preview = false }) {
   const [collectionSceneIndexes, setCollectionSceneIndexes] = React.useState({});
   const [drawerSceneIndexes, setDrawerSceneIndexes] = React.useState({});
   const [hoveredSceneLookId, setHoveredSceneLookId] = React.useState(null);
+  const [lightboxScene, setLightboxScene] = React.useState(null);
   const [drawerNotice, setDrawerNotice] = React.useState("");
   const [newsletterMessage, setNewsletterMessage] = React.useState("");
   const bagDialog = React.useRef(null);
   const searchDialog = React.useRef(null);
+  const sceneLightbox = React.useRef(null);
   const runwayRef = React.useRef(null);
   const collectionGridRef = React.useRef(null);
   const marqueeRef = React.useRef(null);
@@ -147,6 +149,12 @@ export function Storefront({ initialSite = null, preview = false }) {
       if (searchDialog.current?.open) searchDialog.current.close();
     }
   }, [activeDialog]);
+
+  React.useEffect(() => {
+    const dialog = sceneLightbox.current;
+    if (lightboxScene && dialog && !dialog.open) dialog.showModal();
+    else if (!lightboxScene && dialog?.open) dialog.close();
+  }, [lightboxScene]);
 
   React.useEffect(() => {
     const root = document.documentElement;
@@ -784,7 +792,7 @@ export function Storefront({ initialSite = null, preview = false }) {
       </header>
       <div className="drawer__body">
         {drawerMode === "look" ? <>
-          <div className="drawer__look"><div className="drawer__hero" aria-hidden="true"><img className="drawer__world" src={worldSource(look, false, "jpg", drawerSceneIndex)} width="960" height="540" alt="" loading="lazy" /><img className="drawer__model" src={modelSource(look, "png", drawerSceneIndex)} alt="" loading="lazy" /></div>
+          <div className="drawer__look"><button className="drawer__hero" type="button" aria-label={`Enlarge ${look.title}, scene ${drawerSceneIndex + 1}`} onClick={() => setLightboxScene({ look, sceneIndex: drawerSceneIndex })}><img className="drawer__world" src={worldSource(look, false, "jpg", drawerSceneIndex)} width="960" height="540" alt="" loading="lazy" /><img className="drawer__model" src={modelSource(look, "png", drawerSceneIndex)} alt="" loading="lazy" /></button>
             {drawerSceneCount > 1 && <div className="scene-switcher" role="group" aria-label={`${look.title} image scenes`}>
               <button type="button" className="scene-switcher__button" aria-label="Previous scene" onClick={() => changeDrawerScene(look, -1)}><Icon><path d="M19 12H5m6 6-6-6 6-6" /></Icon></button>
               <span>Scene {drawerSceneIndex + 1} of {drawerSceneCount}</span>
@@ -854,6 +862,26 @@ export function Storefront({ initialSite = null, preview = false }) {
       <form className="search-form" role="search" onSubmit={(event) => event.preventDefault()}><label className="visually-hidden" htmlFor="search-query">Search the collection</label><input id="search-query" type="search" value={search} onChange={(event) => { setSearch(event.target.value); setCollectionPage(1); }} placeholder="Search looks, products, materials…" autoComplete="off" autoFocus /></form>
       {!searchResults.length && <p className="search-empty" role="status">No looks or products match this search.</p>}
       <ul className="search-results" aria-label="Matching looks and products">{searchResults.map((result, resultIndex) => <li key={result.key}><a href="#runway" onClick={() => handleSearchResult(result)}><span className="search-results__number">{String(resultIndex + 1).padStart(2, "0")}</span><span className="search-results__content"><span className="search-results__title">{result.type === "product" ? result.piece.name : result.item.title}</span><span className="search-results__detail">{result.type === "product" ? `${result.piece.material} · ${money(result.piece.price)} · ${result.item.title}` : `${result.item.gender} · ${result.item.category}`}</span></span><span className="search-results__type">{result.type}</span></a></li>)}</ul>
+    </dialog>
+
+    <dialog
+      className="overlay scene-lightbox"
+      ref={sceneLightbox}
+      aria-label={lightboxScene ? `${lightboxScene.look.title}, scene ${lightboxScene.sceneIndex + 1}` : "Enlarged look scene"}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) event.currentTarget.close();
+      }}
+      onClose={() => setLightboxScene(null)}
+    >
+      {lightboxScene && <>
+        <button className="scene-lightbox__close" type="button" aria-label="Close enlarged scene" onClick={() => sceneLightbox.current?.close()}>
+          <Icon><path d="m6 6 12 12M18 6 6 18" /></Icon>
+        </button>
+        <div className="scene-lightbox__frame" role="img" aria-label={`${lightboxScene.look.title}, scene ${lightboxScene.sceneIndex + 1}`}>
+          <img className="scene-lightbox__world" src={worldSource(lightboxScene.look, false, "jpg", lightboxScene.sceneIndex)} alt="" />
+          <img className="scene-lightbox__model" src={modelSource(lightboxScene.look, "png", lightboxScene.sceneIndex)} alt="" />
+        </div>
+      </>}
     </dialog>
   </>;
 }
