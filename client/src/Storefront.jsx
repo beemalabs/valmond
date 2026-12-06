@@ -372,7 +372,7 @@ export function Storefront({ initialSite = null, preview = false }) {
   const outgoingLook = transition ? looks[transition.from] : null;
   const renderWorld = (item, className, key) => <div className={className} key={key}>
     <picture className="world__media">
-      <source srcSet={worldSource(item, true)} media="(max-width: 860px)" type="image/webp" />
+      <source srcSet={worldSource(item, true)} media="(max-width: 860px)" />
       <img src={worldSource(item)} width="2400" height="1350" alt="" fetchPriority="high" />
     </picture>
   </div>;

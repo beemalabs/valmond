@@ -67,11 +67,20 @@ function ProductField({ piece, index, error }) {
   </div>;
 }
 
-function Artwork({ look, showWord = false }) {
+function Artwork({
+  look,
+  showWord = false,
+  modelPreview,
+  worldPreview,
+  resetModel = false,
+  resetWorld = false,
+}) {
+  const modelLook = resetModel ? { ...look, modelImage: null } : look;
+  const worldLook = resetWorld ? { ...look, worldImage: null } : look;
   return <span className={showWord ? "look-art look-art--large" : "look-thumb"} aria-hidden="true">
-    <img className="art-world" src={worldSource(look, true)} alt="" />
+    <img className="art-world" src={worldPreview ?? worldSource(worldLook, true)} alt="" />
     {showWord && <span className="art-word" style={{ "--art-word": look.word_c }}>{look.word}</span>}
-    <img className="art-model" src={modelSource(look)} alt="" />
+    <img className="art-model" src={modelPreview ?? modelSource(modelLook)} alt="" />
   </span>;
 }
 
@@ -124,6 +133,9 @@ export function Editor() {
   const [error, setError] = React.useState(null);
   const [notice, setNotice] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [imageFiles, setImageFiles] = React.useState({});
+  const [imagePreviews, setImagePreviews] = React.useState({});
+  const [resetImages, setResetImages] = React.useState({});
 
   React.useEffect(() => {
     const stylesheet = document.createElement("link");
@@ -140,6 +152,18 @@ export function Editor() {
     const timer = window.setTimeout(() => setNotice(""), 2000);
     return () => window.clearTimeout(timer);
   }, [notice]);
+
+  React.useEffect(() => {
+    const previews = Object.fromEntries(Object.entries(imageFiles)
+      .map(([name, file]) => [name, URL.createObjectURL(file)]));
+    setImagePreviews(previews);
+    return () => Object.values(previews).forEach((preview) => URL.revokeObjectURL(preview));
+  }, [imageFiles]);
+
+  React.useEffect(() => {
+    setImageFiles({});
+    setResetImages({});
+  }, [selectedPanel]);
 
   const loadSession = React.useCallback(() => {
     setAuthenticated(null);
@@ -173,6 +197,8 @@ export function Editor() {
       const result = await api("/api/editor/save", { method: "POST", body: formData });
       setSite(result);
       setSelectedPanel(result.selectedPanel);
+      setImageFiles({});
+      setResetImages({});
       const params = new URLSearchParams({ panel: result.selectedPanel });
       window.history.replaceState({}, "", `/editor?${params}`);
       setNotice(result.notice);
@@ -263,14 +289,40 @@ export function Editor() {
             </div></div>
             {draft.looks.length === 1 && <p className="field-hint">At least one runway look must remain.</p>}
             <div className="look-layout"><div className="field-grid">{lookFields.map((field) => <Field key={field.name} field={field} value={selectedLook[field.name]} error={error} />)}</div>
-              <Artwork look={selectedLook} showWord />
+              <Artwork
+                look={selectedLook}
+                showWord
+                modelPreview={imagePreviews.modelImage}
+                worldPreview={imagePreviews.worldImage}
+                resetModel={resetImages.modelImage}
+                resetWorld={resetImages.worldImage}
+              />
             </div>
             <div className="field-grid image-fields">{["modelImage", "worldImage"].map((name) => {
               const label = name === "modelImage" ? "Model image" : "Backdrop";
               return <div className="field" key={name}><label htmlFor={`field-${name}`}>{label}</label>
-                <input id={`field-${name}`} name={name} type="file" accept="image/jpeg,image/png,image/webp" />
-                <span className="field-hint">{name === "modelImage" ? "Use a cutout with a transparent background. " : ""}JPEG, PNG or WebP, up to 6 MB.</span>
-                {selectedLook[name] && <label className="image-reset"><input type="checkbox" name={`reset-${name}`} value="yes" /> Restore original image</label>}
+                <input id={`field-${name}`} name={name} type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  setImageFiles((current) => {
+                    const next = { ...current };
+                    if (file) next[name] = file;
+                    else delete next[name];
+                    return next;
+                  });
+                  setResetImages((current) => ({ ...current, [name]: false }));
+                }} />
+                <span className="field-hint">{name === "modelImage" ? "Use a cutout with a transparent background. " : ""}JPEG, PNG or WebP, up to 6 MB. The preview updates immediately; publish to show it on your live storefront.</span>
+                {selectedLook[name] && <label className="image-reset"><input type="checkbox" name={`reset-${name}`} value="yes" checked={Boolean(resetImages[name])} onChange={(event) => {
+                  const checked = event.currentTarget.checked;
+                  setResetImages((current) => ({ ...current, [name]: checked }));
+                  if (checked) {
+                    setImageFiles((current) => {
+                      const next = { ...current };
+                      delete next[name];
+                      return next;
+                    });
+                  }
+                }} /> Restore original image</label>}
                 {error?.field === name && <span className="field-error">{error.message}</span>}
               </div>;
             })}</div>
