@@ -458,8 +458,6 @@ export function Storefront({ initialSite = null, preview = false }) {
     lookTitle: look.title,
     lookId: look.id,
   });
-  const allLookSizesSelected = look.pieces.length > 0
-    && look.pieces.every((_, pieceIndex) => selectedSizes[sizeSelectionKey(look.id, pieceIndex)]);
   const addPieceToBag = (piece, pieceIndex) => {
     const size = selectedSizes[sizeSelectionKey(look.id, pieceIndex)];
     if (!size) return;
@@ -719,7 +717,7 @@ export function Storefront({ initialSite = null, preview = false }) {
       </div>
       {((drawerMode === "look" && look.pieces.length > 0) || (drawerMode === "bag" && bag.length > 0) || drawerNotice) && <footer className="drawer__footer"><p className={`drawer-toast${drawerNotice ? " is-visible" : ""}`} role="status">{drawerNotice}</p>
         {((drawerMode === "look" && look.pieces.length > 0) || (drawerMode === "bag" && bag.length > 0)) && <div className="drawer-total"><span className="editorial-label">{drawerMode === "bag" ? "Bag total" : "Full look"}</span><span className="drawer-total__price">{money(drawerMode === "bag" ? bag.reduce((sum, piece) => sum + piece.price, 0) : look.pieces.reduce((sum, piece) => sum + piece.price, 0))}</span></div>}
-        {drawerMode === "look" && look.pieces.length > 0 && <button id="add-full-look" className="drawer-buy" type="button" disabled={!allLookSizesSelected} onClick={addLookToBag}><span>Add the full look</span><span aria-hidden="true">→</span></button>}
+        {drawerMode === "look" && look.pieces.length > 0 && <button id="add-full-look" className="drawer-buy" type="button" onClick={addLookToBag}><span>Add the full look</span><span aria-hidden="true">→</span></button>}
         {drawerMode === "bag" && bag.length > 0 && <button className="drawer-buy drawer-buy--center" type="button" onClick={startCheckout}><span className="drawer-buy__label">Checkout</span></button>}
       </footer>}
     </dialog>
