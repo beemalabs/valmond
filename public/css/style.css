@@ -1488,9 +1488,18 @@ html:not(.js) :is(.collection-filters, .house-marquee__toggle, .shop-button, .he
 }
 
 .drawer-buy:focus-visible { outline-color: var(--carbon); outline-offset: 3px; }
-.drawer-buy > :last-child { font-size: 1rem; letter-spacing: 0; }
-.drawer-buy--center { justify-content: center; text-align: center; }
-.drawer-buy--center > :last-child { width: 100%; font-size: inherit; letter-spacing: inherit; }
+.drawer-buy:not(.drawer-buy--center) > :last-child { font-size: 1rem; letter-spacing: 0; }
+.drawer-buy--center { position: relative; display: block; }
+.drawer-buy__label {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  width: max-content;
+  transform: translate(-50%, -50%);
+  font-size: inherit;
+  letter-spacing: inherit;
+  white-space: nowrap;
+}
 .drawer-buy[hidden] { display: none; }
 
 @media (hover: hover) {
