@@ -26,6 +26,7 @@ export function Storefront({ initialSite = null, preview = false }) {
   const [filter, setFilter] = React.useState("all");
   const [search, setSearch] = React.useState("");
   const [activeDialog, setActiveDialog] = React.useState("");
+  const [drawerMode, setDrawerMode] = React.useState("look");
   const [bag, setBag] = React.useState([]);
   const [drawerNotice, setDrawerNotice] = React.useState("");
   const [newsletterMessage, setNewsletterMessage] = React.useState("");
@@ -388,7 +389,16 @@ export function Storefront({ initialSite = null, preview = false }) {
     <h1 className="runway-copy__title">{item.title}</h1>
     <p className="runway-copy__description">{item.description}</p>
   </div>;
-  const openBag = () => { setDrawerNotice(""); setActiveDialog("bag"); };
+  const openLookDrawer = () => {
+    setDrawerMode("look");
+    setDrawerNotice("");
+    setActiveDialog("bag");
+  };
+  const openShoppingBag = () => {
+    setDrawerMode("bag");
+    setDrawerNotice("");
+    setActiveDialog("bag");
+  };
   const toBagItem = (piece) => ({
     ...piece,
     art: look.art,
@@ -421,12 +431,13 @@ export function Storefront({ initialSite = null, preview = false }) {
   const handleSearchResult = (result) => {
     selectLook(result.itemIndex);
     if (result.type === "product") {
-      openBag();
+      openLookDrawer();
       return;
     }
     closeDialog();
     document.querySelector("#runway")?.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth" });
   };
+  const bagProducts = <ul className="piece-list" aria-label="Products in your bag">{bag.map((piece, itemIndex) => <li className="piece" key={`${piece.lookId}-${piece.name}-${itemIndex}`}><span className="piece__photo" data-position={piece.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(piece, "png")}")` }} /><div><h3 className="piece__title">{piece.name}</h3><p className="piece__detail">{piece.lookTitle}</p></div><div className="piece__purchase"><span className="piece__price">{money(piece.price)}</span><button className="piece__add" type="button" aria-label={`Remove ${piece.name} from bag`} onClick={() => removeBagItem(itemIndex)}>Remove</button></div></li>)}</ul>;
 
   return <>
     {preview && <div className="preview-banner"><span>Draft preview — only you can see this</span><a className="button quiet" href={`/editor?panel=${encodeURIComponent(new URLSearchParams(window.location.search).get("panel") ?? "settings")}`}>Back to editor</a></div>}
@@ -443,7 +454,7 @@ export function Storefront({ initialSite = null, preview = false }) {
         <button className="header-action" type="button" aria-label="Search" onClick={() => setActiveDialog("search")}>
           <Icon><circle cx="10.75" cy="10.75" r="5.75" /><path d="m15 15 4.25 4.25" /></Icon><span className="header-action__label">Search</span>
         </button>
-        <button className="header-action" type="button" aria-label={`Shopping bag, ${bag.length} items`} onClick={openBag}>
+        <button className="header-action" type="button" aria-label={`Shopping bag, ${bag.length} product${bag.length === 1 ? "" : "s"}`} onClick={openShoppingBag}>
           <Icon><path d="M5 8.5h14l1.15 12H3.85L5 8.5Z" /><path d="M9 9V6a3 3 0 0 1 6 0v3" /></Icon>
           <span className="header-action__label">Bag</span><span className="bag-count" aria-hidden="true">{bag.length}</span>
         </button>
@@ -485,7 +496,7 @@ export function Storefront({ initialSite = null, preview = false }) {
               {renderCopyLines(outgoingLook, "is-leaving", `copy-${transition.from}`)}
               {renderCopyLines(look, "is-entering", `copy-${transition.to}-${transition.id}`)}
             </> : renderCopyLines(look, intro ? "is-entering" : "", `copy-${index}`)}
-            {look.pieces.length > 0 && <button className="shop-button" type="button" onClick={openBag}><span>Shop the look</span><span aria-hidden="true">→</span></button>}
+            {look.pieces.length > 0 && <button className="shop-button" type="button" onClick={openLookDrawer}><span>Shop the look</span><span aria-hidden="true">→</span></button>}
           </div>
           <div className="runway-controls" role="group" aria-label="Runway controls">
             <div className={`runway-counter${transition ? " is-rolling" : ""}`} aria-hidden="true"><span className="runway-counter__window"><span className="runway-counter__digits">{String(counterIndex + 1).padStart(2, "0")}</span></span><span className="runway-counter__total">/ {String(looks.length).padStart(2, "0")}</span></div>
@@ -566,7 +577,7 @@ export function Storefront({ initialSite = null, preview = false }) {
           </form>
         </section>
         <nav className="footer-links" aria-label="Footer">
-          <div className="footer-links__column"><h3 className="editorial-label">Client care</h3><a href={`mailto:${site.draft.contactEmail}`}>Contact</a><button type="button" onClick={openBag}>Shopping bag</button></div>
+          <div className="footer-links__column"><h3 className="editorial-label">Client care</h3><a href={`mailto:${site.draft.contactEmail}`}>Contact</a><button type="button" onClick={openShoppingBag}>Shopping bag</button></div>
           <div className="footer-links__column"><h3 className="editorial-label">Maison</h3><a href="#runway">The runway</a><a href="#collection">The collection</a><a href="#house">The house</a></div>
           <div className="footer-links__column"><h3 className="editorial-label">Follow</h3><a href="https://www.instagram.com/">Instagram</a><a href="https://www.pinterest.com/">Pinterest</a><a href="#private-list">The private list</a></div>
         </nav>
@@ -576,29 +587,32 @@ export function Storefront({ initialSite = null, preview = false }) {
     </div></footer>
 
     <dialog className="overlay drawer" ref={bagDialog} onClose={() => setActiveDialog((current) => current === "bag" ? "" : current)} aria-labelledby="drawer-title">
-      <header className="dialog-heading"><div><p className="editorial-label">{look.title}</p><h2 className="dialog-title" id="drawer-title">Shop the look</h2></div>
+      <header className="dialog-heading"><div><p className="editorial-label">{drawerMode === "bag" ? `${bag.length} product${bag.length === 1 ? "" : "s"}` : look.title}</p><h2 className="dialog-title" id="drawer-title">{drawerMode === "bag" ? "Your bag" : "Shop the look"}</h2></div>
         <button className="dialog-close" type="button" onClick={closeDialog} aria-label="Close drawer"><Icon><path d="m6 6 12 12M18 6 6 18" /></Icon></button>
       </header>
       <div className="drawer__body">
-        <div className="drawer__look"><div className="drawer__hero" aria-hidden="true"><img className="drawer__world" src={worldSource(look, false, "jpg")} width="960" height="540" alt="" loading="lazy" /><img className="drawer__model" src={modelSource(look, "png")} alt="" loading="lazy" /></div>
-          <ul className="piece-list" aria-label="Products in this look">{look.pieces.map((piece, pieceIndex) => {
-            const bagItemIndex = bag.findIndex((item) => item.lookId === look.id && item.name === piece.name);
-            return <li className="piece" key={`${piece.name}-${pieceIndex}`}>
-              <span className="piece__photo" data-position={piece.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(look, "png")}")` }} />
-              <div><h3 className="piece__title">{piece.name}</h3><p className="piece__detail">{piece.material}</p></div>
-              <div className="piece__purchase"><span className="piece__price">{money(piece.price)}</span>
-                <button className="piece__add" type="button" aria-label={bagItemIndex < 0 ? `Add ${piece.name} to bag` : `Remove ${piece.name} from bag`} onClick={() => bagItemIndex < 0 ? addPieceToBag(piece) : removeBagItem(bagItemIndex)}>{bagItemIndex < 0 ? "Add" : "Remove"}</button>
-              </div>
-            </li>;
-          })}</ul>
-        </div>
-        {bag.length > 0 && <div className="drawer__bag"><p className="bag-empty">{bag.length} item{bag.length === 1 ? "" : "s"} in your demo bag.</p>
-          <ul className="piece-list" aria-label="Products in your bag">{bag.map((piece, itemIndex) => <li className="piece" key={`${piece.lookId}-${piece.name}-${itemIndex}`}><span className="piece__photo" data-position={piece.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(piece, "png")}")` }} /><div><h3 className="piece__title">{piece.name}</h3><p className="piece__detail">{piece.lookTitle}</p></div><div className="piece__purchase"><span className="piece__price">{money(piece.price)}</span><button className="piece__add" type="button" aria-label={`Remove ${piece.name} from bag`} onClick={() => removeBagItem(itemIndex)}>Remove</button></div></li>)}</ul>
-        </div>}
+        {drawerMode === "look" ? <>
+          <div className="drawer__look"><div className="drawer__hero" aria-hidden="true"><img className="drawer__world" src={worldSource(look, false, "jpg")} width="960" height="540" alt="" loading="lazy" /><img className="drawer__model" src={modelSource(look, "png")} alt="" loading="lazy" /></div>
+            <ul className="piece-list" aria-label="Products in this look">{look.pieces.map((piece, pieceIndex) => {
+              const bagItemIndex = bag.findIndex((item) => item.lookId === look.id && item.name === piece.name);
+              return <li className="piece" key={`${piece.name}-${pieceIndex}`}>
+                <span className="piece__photo" data-position={piece.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(look, "png")}")` }} />
+                <div><h3 className="piece__title">{piece.name}</h3><p className="piece__detail">{piece.material}</p></div>
+                <div className="piece__purchase"><span className="piece__price">{money(piece.price)}</span>
+                  <button className="piece__add" type="button" aria-label={bagItemIndex < 0 ? `Add ${piece.name} to bag` : `Remove ${piece.name} from bag`} onClick={() => bagItemIndex < 0 ? addPieceToBag(piece) : removeBagItem(bagItemIndex)}>{bagItemIndex < 0 ? "Add" : "Remove"}</button>
+                </div>
+              </li>;
+            })}</ul>
+          </div>
+          {bag.length > 0 && <div className="drawer__bag"><p className="bag-empty">{bag.length} product{bag.length === 1 ? "" : "s"} in your bag.</p>{bagProducts}</div>}
+        </> : bag.length > 0
+          ? <div className="drawer__bag"><p className="bag-empty">{bag.length} product{bag.length === 1 ? "" : "s"} in your bag.</p>{bagProducts}</div>
+          : <p className="bag-empty" role="status">No products in the bag yet.</p>}
       </div>
-      <footer className="drawer__footer"><p className={`drawer-toast${drawerNotice ? " is-visible" : ""}`} role="status">{drawerNotice}</p><div className="drawer-total"><span className="editorial-label">Full look</span><span className="drawer-total__price">{money(look.pieces.reduce((sum, piece) => sum + piece.price, 0))}</span></div>
-        <button id="add-full-look" className="drawer-buy" type="button" disabled={!look.pieces.length} onClick={addLookToBag}><span>Add the full look</span><span aria-hidden="true">→</span></button>
-      </footer>
+      {(drawerMode === "look" || bag.length > 0 || drawerNotice) && <footer className="drawer__footer"><p className={`drawer-toast${drawerNotice ? " is-visible" : ""}`} role="status">{drawerNotice}</p>
+        {(drawerMode === "look" || bag.length > 0) && <div className="drawer-total"><span className="editorial-label">{drawerMode === "bag" ? "Bag total" : "Full look"}</span><span className="drawer-total__price">{money(drawerMode === "bag" ? bag.reduce((sum, piece) => sum + piece.price, 0) : look.pieces.reduce((sum, piece) => sum + piece.price, 0))}</span></div>}
+        {drawerMode === "look" && <button id="add-full-look" className="drawer-buy" type="button" disabled={!look.pieces.length} onClick={addLookToBag}><span>Add the full look</span><span aria-hidden="true">→</span></button>}
+      </footer>}
     </dialog>
 
     <dialog className="overlay search-dialog" ref={searchDialog} onClose={() => setActiveDialog((current) => current === "search" ? "" : current)} aria-labelledby="search-title">
