@@ -51,12 +51,12 @@ test("Shopify OAuth binds state to the editor session and stores encrypted expir
   const cookie = login.headers.get("set-cookie").split(";")[0];
   const connect = await request("/api/editor/shopify/connect", {
     method: "POST",
-    redirect: "manual",
-    headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/x-www-form-urlencoded" },
+    headers: { Origin: origin, Cookie: cookie, Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ shop: "atelier.myshopify.com" }),
   });
-  assert.equal(connect.status, 303);
-  const authorization = new URL(connect.headers.get("location"));
+  assert.equal(connect.status, 200);
+  const connectResult = await connect.json();
+  const authorization = new URL(connectResult.authorizationUrl);
   assert.equal(authorization.hostname, "atelier.myshopify.com");
   assert.equal(authorization.searchParams.get("scope"), "read_products");
   assert.equal(authorization.searchParams.get("redirect_uri"), `${origin}/api/shopify/callback`);

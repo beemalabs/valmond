@@ -193,6 +193,7 @@ export function Editor() {
   const [shopifyConnection, setShopifyConnection] = React.useState(null);
   const [shopifyStatusError, setShopifyStatusError] = React.useState("");
   const [shopifyFeedback, setShopifyFeedback] = React.useState(null);
+  const [shopifyConnecting, setShopifyConnecting] = React.useState(false);
 
   React.useEffect(() => {
     const stylesheet = document.createElement("link");
@@ -275,6 +276,27 @@ export function Editor() {
     url.searchParams.delete("reason");
     window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
   }, [authenticated]);
+
+  async function connectShopify(event) {
+    event.preventDefault();
+    setShopifyConnecting(true);
+    setShopifyFeedback({ success: true, message: "Opening Shopify authorization…" });
+    try {
+      const response = await fetch(event.currentTarget.action, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+        body: new FormData(event.currentTarget),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error?.message ?? "Valmond could not start the Shopify connection. Try again.");
+      if (typeof payload.authorizationUrl !== "string") throw new Error("Valmond returned an invalid Shopify authorization link. Try again.");
+      window.location.assign(payload.authorizationUrl);
+    } catch (reason) {
+      setShopifyFeedback({ success: false, message: reason.message || "Valmond could not start the Shopify connection. Try again." });
+      setShopifyConnecting(false);
+    }
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -403,7 +425,7 @@ export function Editor() {
         </div>
         <div className="integration-panel__action">
           <div className="shopify-connect-actions">
-            <form className="shopify-connect" method="post" action="/api/editor/shopify/connect">
+            <form className="shopify-connect" method="post" action="/api/editor/shopify/connect" onSubmit={connectShopify}>
               <label className="field"><span>Shopify store domain</span>
                 <input
                   key={shopifyConnection?.shopDomain ?? "unloaded"}
@@ -420,8 +442,8 @@ export function Editor() {
                 />
                 <span className="field-hint">Use the domain ending in <code>.myshopify.com</code> — no URL or path.</span>
               </label>
-              <button className="button primary" type="submit" disabled={!shopifyConnection?.configured}>
-                {shopifyConnection?.connected ? "Reconnect store" : "Connect Shopify"}
+              <button className="button primary" type="submit" disabled={!shopifyConnection?.configured || shopifyConnecting} aria-busy={shopifyConnecting}>
+                {shopifyConnecting ? "Opening Shopify…" : shopifyConnection?.connected ? "Reconnect store" : "Connect Shopify"}
                 <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="M4 10h11m-4-4 4 4-4 4" /></svg>
               </button>
             </form>

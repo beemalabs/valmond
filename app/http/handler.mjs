@@ -84,6 +84,17 @@ export function createRequestHandler({
     return shopifyFeedback(res, "failed", reason);
   }
 
+  function wantsJson(req) {
+    return (req.headers.accept ?? "").includes("application/json");
+  }
+
+  function shopifyConnectError(req, res, status, message, reason) {
+    if (wantsJson(req)) {
+      return sendJson(req, res, status, { error: { message } });
+    }
+    return shopifyFeedback(res, "failed", reason);
+  }
+
   function notFound(req, res) {
     send(req, res, 404, "<!doctype html><title>Page unavailable</title><h1>Page unavailable</h1><p>This storefront or page is unavailable.</p>");
   }
@@ -289,13 +300,13 @@ export function createRequestHandler({
 
     const session = sessionToken(req);
     const slug = await store.sessionSite(session);
-    if (!slug) return shopifyFeedback(res, "failed", "session");
+    if (!slug) return shopifyConnectError(req, res, 401, "Your Valmond session expired. Sign in and try again.", "session");
     if (!shopifyEncryptionReady()) {
-      return shopifyFeedback(res, "failed", "configuration");
+      return shopifyConnectError(req, res, 503, "Shopify connection settings are incomplete on the Valmond server.", "configuration");
     }
     const currentConnection = await store.shopifyConnection(slug);
     if (currentConnection && currentConnection.shop_domain !== shopDomain) {
-      return shopifyFeedback(res, "failed", "already-connected");
+      return shopifyConnectError(req, res, 409, "This Valmond storefront is already connected to a different Shopify store.", "already-connected");
     }
 
     const state = randomBytes(32).toString("hex");
@@ -314,6 +325,9 @@ export function createRequestHandler({
       redirect_uri: callback.toString(),
       state,
     }).toString();
+    if (wantsJson(req)) {
+      return sendJson(req, res, 200, { authorizationUrl: authorization.toString() });
+    }
     return redirect(res, authorization.toString());
   }
 
@@ -529,6 +543,11 @@ export function createRequestHandler({
       }
       if (req.url?.startsWith("/api/editor/shopify/connect")) {
         if (!(error instanceof FormError)) console.error(error);
+        if (wantsJson(req)) {
+          return sendJson(req, res, error instanceof FormError ? error.status : 500, {
+            error: { message: error instanceof FormError ? error.message : "Valmond could not start the Shopify connection. Try again." },
+          });
+        }
         return shopifyFeedback(res, "failed", error instanceof FormError ? "input" : "server");
       }
       if (req.url?.startsWith("/api/editor/shopify/disconnect")) {
