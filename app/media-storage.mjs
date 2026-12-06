@@ -22,8 +22,8 @@ export function createS3MediaStorage({
   }
 
   const endpointUrl = new URL(endpoint);
-  if (endpointUrl.pathname !== "/" || endpointUrl.search || endpointUrl.hash) {
-    throw new Error("R2_ENDPOINT must be the bucket's Cloudflare R2 endpoint without a path.");
+  if (endpointUrl.search || endpointUrl.hash) {
+    throw new Error("R2_ENDPOINT must be the bucket's Cloudflare R2 endpoint without a query or fragment.");
   }
 
   const s3 = client ?? new S3Client({

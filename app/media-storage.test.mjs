@@ -57,7 +57,7 @@ test("R2 uploads omit the SDK's optional request checksum", async (context) => {
   context.after(() => new Promise((resolve) => server.close(resolve)));
 
   const media = createS3MediaStorage({
-    endpoint: `http://127.0.0.1:${server.address().port}/`,
+    endpoint: `http://127.0.0.1:${server.address().port}/some/path/`,
     bucket: "valmond-media",
     accessKeyId: "test-key",
     secretAccessKey: "test-secret",
