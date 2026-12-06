@@ -1200,7 +1200,14 @@ html.has-overlay .runway * {
 .private-list__field button:hover { background: var(--paper); }
 .private-list__field button > span { font-size: 1rem; letter-spacing: 0; }
 
-.private-list__feedback { min-height: 1.2em; margin: .6rem 0 0; font-size: .8rem; }
+.private-list__feedback {
+  min-height: 1.2em;
+  max-width: 100%;
+  margin: .6rem 0 0;
+  overflow-wrap: anywhere;
+  font-size: .8rem;
+  line-height: 1.35;
+}
 .private-list__feedback[data-state="invalid"] { color: var(--field-error); }
 .private-list__feedback[data-state="valid"] { color: var(--field-valid); }
 
@@ -1510,11 +1517,14 @@ html:not(.js) :is(.collection-filters, .house-marquee__toggle, .shop-button, .he
   position: absolute;
   z-index: 1;
   inset: auto var(--drawer-gutter) calc(100% + .7rem);
+  max-inline-size: 100%;
   margin: 0;
   padding: .75rem .9rem;
   color: var(--cream);
   background: var(--carbon);
   font-size: .82rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
   opacity: 0;
   translate: 0 .4rem;
   pointer-events: none;
@@ -1668,6 +1678,7 @@ html:not(.js) :is(.collection-filters, .house-marquee__toggle, .shop-button, .he
   .house__copy { grid-template-columns: minmax(0, 1fr); max-width: 29rem; gap: .8rem; }
   .footer-links__column > h3 { font-size: .62rem; letter-spacing: .13em; }
   .footer-links__column :is(a, button) { font-size: .8rem; }
+  .drawer-toast { padding: .65rem .75rem; font-size: .78rem; }
 }
 
 @media (max-width: 860px) and (max-height: 900px) {

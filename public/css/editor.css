@@ -186,11 +186,14 @@ h2 { font-size: 1.85rem; }
 }
 
 .notice {
+  max-inline-size: 100%;
   margin-block: 1rem;
   padding: .6rem .85rem;
   border-inline-start: 2px solid var(--success);
   background: var(--panel);
   color: var(--success);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .notice-error {
@@ -493,6 +496,7 @@ input[type="checkbox"] { accent-color: var(--action); }
   .look-layout, .field-grid { grid-template-columns: minmax(0, 1fr); }
   .look-art { grid-row: 1; min-block-size: 12rem; }
   .art-word { font-size: 12cqi; }
+  .notice { margin-block: .75rem; padding: .55rem .7rem; font-size: .9rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

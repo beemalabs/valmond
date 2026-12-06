@@ -135,6 +135,12 @@ export function Editor() {
     return () => stylesheet.remove();
   }, []);
 
+  React.useEffect(() => {
+    if (!notice) return undefined;
+    const timer = window.setTimeout(() => setNotice(""), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
   const loadSession = React.useCallback(() => {
     setAuthenticated(null);
     api("/api/editor/session")

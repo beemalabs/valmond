@@ -70,6 +70,18 @@ export function Storefront({ initialSite = null, preview = false }) {
     return () => root.classList.remove("has-overlay");
   }, [activeDialog]);
 
+  React.useEffect(() => {
+    if (!drawerNotice) return undefined;
+    const timer = window.setTimeout(() => setDrawerNotice(""), 5000);
+    return () => window.clearTimeout(timer);
+  }, [drawerNotice]);
+
+  React.useEffect(() => {
+    if (!newsletterMessage) return undefined;
+    const timer = window.setTimeout(() => setNewsletterMessage(""), 5000);
+    return () => window.clearTimeout(timer);
+  }, [newsletterMessage]);
+
   const looks = site?.draft?.looks ?? [];
   const look = looks[index] ?? looks[0];
   const selectLook = React.useCallback((position, direction = position > index ? 1 : -1) => {
