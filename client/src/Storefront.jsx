@@ -782,7 +782,7 @@ export function Storefront({ initialSite = null, preview = false }) {
                       </label>)}</div>
                     </fieldset>
                   </div>
-                  <div className="piece__purchase"><span className="piece__price">{money(piece.price)}</span>
+                  <div className="piece__purchase"><span className="piece__price">{money(piece.price * (quantity ?? 1))}</span>
                     <div className="piece__quantity"><span>Qty (1–99)</span><QuantityControl
                       value={quantityValue}
                       label={`Quantity for ${piece.name}`}
