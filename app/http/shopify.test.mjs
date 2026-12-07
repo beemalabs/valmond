@@ -9,7 +9,7 @@ import { decryptShopifyToken } from "../shopify.mjs";
 import { hashPassword, openStore } from "../db/store.mjs";
 import { createRequestHandler } from "./handler.mjs";
 
-test("Shopify OAuth binds state to the editor session and stores encrypted expiring tokens", async (context) => {
+test("Shopify OAuth refreshes expiring tokens and imports a paginated product catalog", async (context) => {
   const directory = mkdtempSync(join(tmpdir(), "valmond-shopify-"));
   const store = openStore(directory);
   const password = "test-password-long-enough";
@@ -17,6 +17,7 @@ test("Shopify OAuth binds state to the editor session and stores encrypted expir
   const clientSecret = "shopify-test-secret";
   const encryptionKey = randomBytes(32).toString("base64");
   let tokenRequest;
+  const graphqlRequests = [];
   const server = createServer();
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
@@ -27,7 +28,64 @@ test("Shopify OAuth binds state to the editor session and stores encrypted expir
     publicOrigin: origin,
     shopify: { clientId: "shopify-test-client", clientSecret, tokenEncryptionKey: encryptionKey },
     shopifyFetch: async (url, options) => {
+      if (url.endsWith("/graphql.json")) {
+        graphqlRequests.push({ url, options });
+        const secondPage = JSON.parse(options.body).variables.after === "products-cursor";
+        const product = secondPage ? {
+          id: "gid://shopify/Product/789",
+          title: "Cotton Trouser",
+          handle: "cotton-trouser",
+          description: "A straight-leg cotton trouser.",
+          status: "ACTIVE",
+          featuredImage: null,
+          variants: {
+            nodes: [{
+              id: "gid://shopify/ProductVariant/987",
+              title: "Default Title",
+              availableForSale: false,
+              price: { amount: "120.00", currencyCode: "USD" },
+              selectedOptions: [],
+            }],
+            pageInfo: { hasNextPage: false },
+          },
+        } : {
+          id: "gid://shopify/Product/123",
+          title: "Linen Shirt",
+          handle: "linen-shirt",
+          description: "A relaxed linen shirt.",
+          status: "ACTIVE",
+          featuredImage: { url: "https://cdn.shopify.com/shirt.webp", altText: "Linen shirt" },
+          variants: {
+            nodes: [{
+              id: "gid://shopify/ProductVariant/456",
+              title: "Small",
+              availableForSale: true,
+              price: { amount: "89.00", currencyCode: "USD" },
+              selectedOptions: [{ name: "Size", value: "S" }],
+            }],
+            pageInfo: { hasNextPage: false },
+          },
+        };
+        return new Response(JSON.stringify({
+          data: {
+            products: {
+              nodes: [product],
+              pageInfo: { hasNextPage: !secondPage, endCursor: secondPage ? null : "products-cursor" },
+            },
+          },
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
       tokenRequest = { url, options };
+      const requestBody = new URLSearchParams(options.body);
+      if (requestBody.get("grant_type") === "refresh_token") {
+        return new Response(JSON.stringify({
+          access_token: "shopify-refreshed-access-token",
+          refresh_token: "shopify-rotated-refresh-token",
+          expires_in: 3600,
+          refresh_token_expires_in: 7776000,
+          scope: "read_products",
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
       return new Response(JSON.stringify({
         access_token: "shopify-access-token",
         refresh_token: "shopify-refresh-token",
@@ -102,6 +160,75 @@ test("Shopify OAuth binds state to the editor session and stores encrypted expir
     scopes: "read_products",
   });
 
+  await store.saveShopifyConnection("valmond", {
+    shopDomain: saved.shop_domain,
+    accessToken: saved.access_token,
+    refreshToken: saved.refresh_token,
+    accessTokenExpiresAt: Date.now() - 1,
+    refreshTokenExpiresAt: Date.now() + 7_000_000_000,
+    scope: saved.scope,
+  });
+  const syncProducts = await request("/api/editor/shopify/products/sync", {
+    method: "POST",
+    headers: {
+      Origin: origin,
+      Cookie: cookie,
+      Accept: "application/json",
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams(),
+  });
+  assert.equal(syncProducts.status, 200);
+  const imported = await syncProducts.json();
+  assert.equal(imported.truncated, false);
+  assert.deepEqual(imported.products, [
+    {
+      id: "gid://shopify/Product/123",
+      title: "Linen Shirt",
+      handle: "linen-shirt",
+      description: "A relaxed linen shirt.",
+      status: "ACTIVE",
+      imageUrl: "https://cdn.shopify.com/shirt.webp",
+      variantsTruncated: false,
+      variants: [{
+        id: "gid://shopify/ProductVariant/456",
+        title: "Small",
+        price: "89.00",
+        currencyCode: "USD",
+        availableForSale: true,
+        options: [{ name: "Size", value: "S" }],
+      }],
+    },
+    {
+      id: "gid://shopify/Product/789",
+      title: "Cotton Trouser",
+      handle: "cotton-trouser",
+      description: "A straight-leg cotton trouser.",
+      status: "ACTIVE",
+      imageUrl: null,
+      variantsTruncated: false,
+      variants: [{
+        id: "gid://shopify/ProductVariant/987",
+        title: "Default Title",
+        price: "120.00",
+        currencyCode: "USD",
+        availableForSale: false,
+        options: [],
+      }],
+    },
+  ]);
+  assert.equal(new URLSearchParams(tokenRequest.options.body).get("grant_type"), "refresh_token");
+  assert.equal(decryptShopifyToken(store.shopifyConnection("valmond").access_token, encryptionKey), "shopify-refreshed-access-token");
+  assert.equal(decryptShopifyToken(store.shopifyConnection("valmond").refresh_token, encryptionKey), "shopify-rotated-refresh-token");
+  assert.equal(graphqlRequests.length, 2);
+  assert.equal(graphqlRequests[0].url, "https://atelier.myshopify.com/admin/api/2026-10/graphql.json");
+  assert.equal(JSON.parse(graphqlRequests[1].options.body).variables.after, "products-cursor");
+  assert.equal(graphqlRequests[0].options.headers["X-Shopify-Access-Token"], "shopify-refreshed-access-token");
+  assert.deepEqual(store.shopifyProducts("valmond"), imported.products);
+
+  const products = await request("/api/editor/shopify/products", { headers: { Cookie: cookie } });
+  assert.deepEqual((await products.json()).products, imported.products);
+
   await store.createShopifyOAuthState(
     "pending-state-hash",
     "valmond",
@@ -118,6 +245,7 @@ test("Shopify OAuth binds state to the editor session and stores encrypted expir
   assert.equal(disconnect.status, 303);
   assert.equal(disconnect.headers.get("location"), "/editor?panel=settings&shopify=disconnected");
   assert.equal(store.shopifyConnection("valmond"), undefined);
+  assert.deepEqual(store.shopifyProducts("valmond"), []);
   assert.equal(await store.consumeShopifyOAuthState("pending-state-hash", "session-hash"), undefined);
 
   const disconnectedStatus = await request("/api/editor/shopify/status", { headers: { Cookie: cookie } });

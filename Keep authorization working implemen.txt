@@ -1,0 +1,9 @@
+Keep authorization working: implement server-side access-token refresh and handle revoked or expired authorization.
+
+Import products: fetch the store’s products and variants into Valmond, keeping Shopify IDs and current prices and availability.
+
+Make products usable in the editor: let the editor select imported products and variants for runway looks, rather than entering product IDs manually.
+
+Connect shopping to Shopify checkout: make sure the displayed variant, price, and availability come from Shopify, then send shoppers through a real checkout flow.
+
+Test the whole journey with a development store, including reconnecting and disconnecting.s

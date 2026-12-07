@@ -1,7 +1,8 @@
 import * as initialSchema from "./migrations/001-initial-schema.mjs";
 import * as shopifyIntegration from "./migrations/002-shopify-integration.mjs";
+import * as shopifyProducts from "./migrations/003-shopify-products.mjs";
 
-const migrations = [initialSchema, shopifyIntegration];
+const migrations = [initialSchema, shopifyIntegration, shopifyProducts];
 
 export function migrate(db) {
   db.exec(`

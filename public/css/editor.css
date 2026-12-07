@@ -268,9 +268,11 @@ h2 { font-size: 1.85rem; }
 .integration-panel__permissions svg { inline-size: .95rem; stroke: var(--success); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .integration-panel__permissions > span:last-child svg { stroke: var(--action); }
 .integration-panel__content .notice { margin-block: 0; }
+.integration-panel__catalog-count { font-size: .84rem; }
 
 .integration-panel__action { display: flex; align-items: center; padding: 1rem; border: 1px solid var(--rule); background: var(--paper); }
 .shopify-connect-actions { display: grid; inline-size: 100%; gap: .65rem; }
+.shopify-sync .button { inline-size: 100%; }
 .shopify-connect { display: grid; inline-size: 100%; gap: .75rem; }
 .shopify-connect .field { gap: .4rem; }
 .shopify-connect .field-hint { line-height: 1.4; }
@@ -279,6 +281,7 @@ h2 { font-size: 1.85rem; }
 .shopify-connect .button svg { inline-size: 1.15rem; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .shopify-disconnect { display: grid; gap: .35rem; }
 .shopify-disconnect .button { inline-size: 100%; background: transparent; }
+.shopify-product-picker { margin-block-end: .75rem; }
 
 .editor-layout {
   display: grid;

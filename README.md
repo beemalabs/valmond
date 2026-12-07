@@ -30,11 +30,11 @@ To provision another storefront, use its slug in place of `valmond`. That mercha
 
 ## Edit and publish
 
-Choose **Store settings** to edit the brand, season, and storefront copy. Choose **Add runway look** to add another look to the draft, then edit its copy and artwork. Existing looks can be reordered or deleted from the draft; at least one look must remain, and the published storefront is unchanged until you publish. In a look, use **Add a product** to enter a product name, USD price, optional material or details, and Shopify product ID. Edit a product's fields in place or delete it from the draft. IDs are stored for the commerce integration; products are not currently fetched from Shopify.
+Choose **Store settings** to edit the brand, season, and storefront copy. Choose **Add runway look** to add another look to the draft, then edit its copy and artwork. Existing looks can be reordered or deleted from the draft; at least one look must remain, and the published storefront is unchanged until you publish. In a look, use **Add a product** to enter a product name, USD price, optional material or details, and Shopify product ID. Once Shopify is connected, **Sync products from Shopify** imports active products; choose an imported product on a look to fill its name, first available USD variant price, and size options when the product has a Shopify option named “Size”. Edit these draft fields as needed.
 
 **Save draft** saves the current edits. **Preview draft** saves and opens a private React storefront preview. **Publish** saves the current edits and makes the full draft available to shoppers. Switching editor sections also saves your edits.
 
-In **Store settings**, connect a Shopify store with its `*.myshopify.com` domain. Valmond authorizes the connection to read products and encrypts the expiring Shopify access and refresh tokens in its database. The editor shows a success or failure notice after Shopify returns you to Valmond. **Disconnect store** removes Valmond's saved connection and pending authorization attempts; it does not uninstall the app from Shopify. Product import, variant mapping, token refresh, and checkout are not yet wired to this connection. The drawer still uses the template's demo shopping bag.
+In **Store settings**, connect a Shopify store with its `*.myshopify.com` domain. Valmond authorizes the connection to read products and encrypts expiring access and refresh tokens in its database. Tokens are refreshed server-side when needed. **Sync products from Shopify** imports and caches up to 1,000 active products and the first 25 variants of each; products with more variants are flagged in the editor. **Disconnect store** removes Valmond's saved connection, imported catalog, and pending authorization attempts; it does not uninstall the app from Shopify. Live inventory and variant-level checkout are not yet wired to the storefront; the drawer still uses the template's demo shopping bag.
 
 ## Host the app
 
@@ -68,6 +68,6 @@ $env:VALMOND_SQLITE_PATH = ".valmond-data\valmond.sqlite"
 npm run db:migrate:postgres
 ```
 
-The migration command copies store drafts, published content, merchant password hashes, sessions, Shopify connections, and uploaded images. It refuses to overwrite a non-empty PostgreSQL database. After confirming the migrated data, configure the same PostgreSQL, R2, and Shopify token encryption variables on the hosted web service. Keep the SQLite backup until the remote storefront and editor have been verified.
+The migration command copies store drafts, published content, merchant password hashes, sessions, Shopify connections and imported products, and uploaded images. It refuses to overwrite a non-empty PostgreSQL database. After confirming the migrated data, configure the same PostgreSQL, R2, and Shopify token encryption variables on the hosted web service. Keep the SQLite backup until the remote storefront and editor have been verified.
 
 Use one app instance during initial deployment. Run `npm test` to verify the focused automated tests.

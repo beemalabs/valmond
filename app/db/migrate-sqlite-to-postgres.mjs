@@ -23,7 +23,9 @@ try {
           OR draft IS DISTINCT FROM $1::jsonb
           OR published IS DISTINCT FROM $1::jsonb
           OR published_version IS DISTINCT FROM 1
-     ) OR EXISTS (SELECT 1 FROM shopify_connections) AS value`,
+     )
+     OR EXISTS (SELECT 1 FROM shopify_connections)
+     OR EXISTS (SELECT 1 FROM shopify_products) AS value`,
     [starterJson],
   );
   if (occupied.rows[0].value) {
@@ -44,6 +46,12 @@ try {
   ).get());
   const shopifyConnections = hasShopifyConnections
     ? source.prepare("SELECT * FROM shopify_connections").all()
+    : [];
+  const hasShopifyProducts = Boolean(source.prepare(
+    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'shopify_products'",
+  ).get());
+  const shopifyProducts = hasShopifyProducts
+    ? source.prepare("SELECT * FROM shopify_products").all()
     : [];
 
   for (const image of images) {
@@ -89,6 +97,27 @@ try {
         ],
       );
     }
+    for (const product of shopifyProducts) {
+      await client.query(
+        `INSERT INTO shopify_products (
+           site_slug, product_id, title, handle, description, status, image_url,
+           variants, variants_truncated, updated_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10)
+         ON CONFLICT (site_slug, product_id) DO NOTHING`,
+        [
+          product.site_slug,
+          product.product_id,
+          product.title,
+          product.handle,
+          product.description,
+          product.status,
+          product.image_url,
+          product.variants,
+          Boolean(product.variants_truncated),
+          product.updated_at,
+        ],
+      );
+    }
     for (const image of images) {
       await client.query(
         `INSERT INTO media (id, site_slug, type, object_key, is_public)
@@ -104,7 +133,7 @@ try {
     client.release();
   }
 
-  console.log(`Migrated ${sites.length} stores, ${images.length} images, ${sessions.length} sessions, and ${shopifyConnections.length} Shopify connections.`);
+  console.log(`Migrated ${sites.length} stores, ${images.length} images, ${sessions.length} sessions, ${shopifyConnections.length} Shopify connections, and ${shopifyProducts.length} Shopify products.`);
 } finally {
   source.close();
   await pool.end();

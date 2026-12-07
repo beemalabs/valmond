@@ -80,8 +80,32 @@ function Field({ field, value, error, required = true }) {
   </div>;
 }
 
-function ProductField({ piece, index, error }) {
+function ProductField({ piece, index, error, shopifyProducts }) {
   const defaultSizes = piece.position === "feet" ? defaultFootwearSizes : defaultApparelSizes;
+  const selectedProduct = shopifyProducts.find((product) => product.id === piece.shopifyProductId);
+  function chooseImportedProduct(event) {
+    const product = shopifyProducts.find((item) => item.id === event.currentTarget.value);
+    if (!product) return;
+    const form = event.currentTarget.form;
+    const variant = product.variants.find((item) => item.availableForSale && item.currencyCode === "USD")
+      ?? product.variants.find((item) => item.availableForSale)
+      ?? product.variants[0];
+    const names = form.elements.namedItem(`product-${index}-name`);
+    const price = form.elements.namedItem(`product-${index}-price`);
+    const productId = form.elements.namedItem(`product-${index}-id`);
+    const sizes = form.elements.namedItem(`product-${index}-sizes`);
+    if (names instanceof HTMLInputElement) names.value = product.title.slice(0, 100);
+    if (productId instanceof HTMLInputElement) productId.value = product.id;
+    if (price instanceof HTMLInputElement) {
+      price.value = variant?.currencyCode === "USD" ? variant.price : "";
+    }
+    const availableSizes = product.variants
+      .filter((item) => item.availableForSale)
+      .map((item) => item.options.find((option) => option.name.toLowerCase() === "size")?.value)
+      .filter(Boolean);
+    const uniqueSizes = [...new Set(availableSizes)].slice(0, 24).map((size) => size.slice(0, 24));
+    if (sizes instanceof HTMLInputElement && uniqueSizes.length) sizes.value = uniqueSizes.join(", ");
+  }
   const fields = [
     { name: `product-${index}-name`, label: "Product name", max: 100 },
     { name: `product-${index}-price`, label: "Price (USD)", type: "text" },
@@ -98,6 +122,21 @@ function ProductField({ piece, index, error }) {
   ];
   return <div className="product-entry">
     <h3>{piece.name}</h3>
+    <label className="field shopify-product-picker">
+      <span>Choose an imported Shopify product</span>
+      <select key={`${piece.shopifyProductId ?? ""}-${shopifyProducts.length}`} defaultValue={selectedProduct?.id ?? ""} onChange={chooseImportedProduct} disabled={!shopifyProducts.length}>
+        <option value="">{shopifyProducts.length ? "Select a product…" : "Sync products from Shopify first"}</option>
+        {shopifyProducts.map((product) => {
+          const currency = product.variants[0]?.currencyCode;
+          const startingPrice = product.variants.find((variant) => variant.availableForSale)?.price
+            ?? product.variants[0]?.price;
+          return <option key={product.id} value={product.id}>
+            {product.title}{startingPrice && currency ? ` · ${currency} ${startingPrice}` : ""}{product.variantsTruncated ? " · first 25 variants" : ""}
+          </option>;
+        })}
+      </select>
+      {selectedProduct?.variantsTruncated && <span className="field-hint">Only the first 25 variants are imported. Review this product’s full variant list in Shopify before publishing.</span>}
+    </label>
     <div className="field-grid">{fields.map((field, position) => {
       const fieldError = error?.field === field.name ? error : null;
       const id = `field-${field.name}`;
@@ -191,9 +230,11 @@ export function Editor() {
   const [scenePreviewIndex, setScenePreviewIndex] = React.useState(0);
   const [wordColorEdit, setWordColorEdit] = React.useState(null);
   const [shopifyConnection, setShopifyConnection] = React.useState(null);
+  const [shopifyProducts, setShopifyProducts] = React.useState([]);
   const [shopifyStatusError, setShopifyStatusError] = React.useState("");
   const [shopifyFeedback, setShopifyFeedback] = React.useState(null);
   const [shopifyConnecting, setShopifyConnecting] = React.useState(false);
+  const [shopifySyncing, setShopifySyncing] = React.useState(false);
 
   React.useEffect(() => {
     const stylesheet = document.createElement("link");
@@ -247,12 +288,23 @@ export function Editor() {
   React.useEffect(() => {
     if (authenticated !== true) {
       setShopifyConnection(null);
+      setShopifyProducts([]);
       setShopifyStatusError("");
       return undefined;
     }
     let active = true;
     api("/api/editor/shopify/status")
-      .then((value) => { if (active) setShopifyConnection(value); })
+      .then((value) => {
+        if (!active) return;
+        setShopifyConnection(value);
+        if (value.connected) {
+          api("/api/editor/shopify/products")
+            .then((result) => { if (active) setShopifyProducts(result.products); })
+            .catch((reason) => { if (active) setShopifyFeedback({ success: false, message: reason.message }); });
+        } else {
+          setShopifyProducts([]);
+        }
+      })
       .catch((reason) => {
         if (!active) return;
         if (reason.status === 401) setAuthenticated(false);
@@ -295,6 +347,28 @@ export function Editor() {
     } catch (reason) {
       setShopifyFeedback({ success: false, message: reason.message || "Valmond could not start the Shopify connection. Try again." });
       setShopifyConnecting(false);
+    }
+  }
+
+  async function syncShopifyProducts(event) {
+    event.preventDefault();
+    setShopifySyncing(true);
+    setShopifyFeedback({ success: true, message: "Syncing products from Shopify…" });
+    try {
+      const result = await api("/api/editor/shopify/products/sync", {
+        method: "POST",
+        headers: { Accept: "application/json" },
+        body: new FormData(),
+      });
+      setShopifyProducts(result.products);
+      setShopifyFeedback({
+        success: true,
+        message: `${result.products.length} active Shopify product${result.products.length === 1 ? "" : "s"} imported${result.truncated ? " (first 1,000 shown)" : ""}${result.products.some((product) => product.variantsTruncated) ? ". Some products have more than 25 variants; review those in Shopify." : "."}`,
+      });
+    } catch (reason) {
+      setShopifyFeedback({ success: false, message: reason.message || "Could not import Shopify products. Try again." });
+    } finally {
+      setShopifySyncing(false);
     }
   }
 
@@ -413,18 +487,28 @@ export function Editor() {
         </div>
         <div className="integration-panel__content">
           {shopifyConnection?.connected
-            ? <p className="integration-panel__description">Connected to <strong>{shopifyConnection.shopDomain}</strong>. You can reconnect at any time to refresh authorization.</p>
-            : <p className="integration-panel__description">Connect your store to authorize Valmond to read product details. Product import and checkout are set up separately.</p>}
+            ? <p className="integration-panel__description">Connected to <strong>{shopifyConnection.shopDomain}</strong>. Sync your catalog above to keep its products up to date.</p>
+            : <p className="integration-panel__description">Connect your store to authorize Valmond to read product details. You can then sync products here; checkout is a separate next step.</p>}
           <div className="integration-panel__permissions">
             <span><svg aria-hidden="true" viewBox="0 0 16 16" fill="none"><path d="m3.5 8.5 3 3 6-7" /></svg>Product details only</span>
             <span><svg aria-hidden="true" viewBox="0 0 16 16" fill="none"><path d="M9 3h4v4M13 3 7 9" /><path d="M11 9v4H3V5h4" /></svg>Approval happens on Shopify</span>
           </div>
+          {shopifyConnection?.connected && <p className="integration-panel__catalog-count">
+            {shopifyProducts.length
+              ? `${shopifyProducts.length} imported product${shopifyProducts.length === 1 ? "" : "s"} available in the editor.`
+              : "No products imported yet. Sync your catalog to add Shopify products to runway looks."}
+          </p>}
           {shopifyConnection?.configured === false && <p className="notice notice-error" role="alert">Shopify setup is incomplete. Contact your Valmond administrator to finish configuring the integration.</p>}
           {shopifyFeedback && <p className={`notice${shopifyFeedback.success ? "" : " notice-error"}`} role={shopifyFeedback.success ? "status" : "alert"}>{shopifyFeedback.message}</p>}
           {shopifyStatusError && <p className="notice notice-error" role="alert">{shopifyStatusError}</p>}
         </div>
         <div className="integration-panel__action">
           <div className="shopify-connect-actions">
+            {shopifyConnection?.connected && <form className="shopify-sync" onSubmit={syncShopifyProducts}>
+              <button className="button quiet" type="submit" disabled={shopifySyncing} aria-busy={shopifySyncing}>
+                {shopifySyncing ? "Syncing products…" : "Sync products from Shopify"}
+              </button>
+            </form>}
             <form className="shopify-connect" method="post" action="/api/editor/shopify/connect" onSubmit={connectShopify}>
               <label className="field"><span>Shopify store domain</span>
                 <input
@@ -559,7 +643,7 @@ export function Editor() {
             <fieldset className="products"><legend>Shopify products</legend>
               <p className="field-hint">Add a Shopify product ID to each piece you want to link.</p>
               <div className="field-grid">{selectedLook.pieces.length
-                ? selectedLook.pieces.map((piece, index) => <ProductField key={`${selectedLook.id}-${index}`} piece={piece} index={index} error={error} />)
+                ? selectedLook.pieces.map((piece, index) => <ProductField key={`${selectedLook.id}-${index}`} piece={piece} index={index} error={error} shopifyProducts={shopifyProducts} />)
                 : <p className="field-hint">This look has no product pieces yet.</p>}
               </div>
               <h3>Add a product</h3><p className="field-hint">Product name, price, sizes, and Shopify product ID are required. Enter sizes separated by commas, such as XS, S, M, L, XL or EU 36, EU 37. Prices are in USD.</p>

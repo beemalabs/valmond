@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { editDraft, imageLimit, maxLookScenes, selectPanel } from "../editor/draft.mjs";
 import { createLocalMediaStorage } from "../media-storage.mjs";
 import {
+  decryptShopifyToken,
   encryptShopifyToken,
   hashShopifyState,
   normalizeShopifyDomain,
@@ -26,6 +27,35 @@ const validIntents = new Set([
   "add-product", "delete-product", "add-scene", "delete-scene", "earlier-scene", "later-scene",
 ]);
 const signInPeriod = 10 * 60 * 1000;
+const shopifyApiVersion = "2026-10";
+const shopifyProductPageSize = 20;
+const shopifyVariantPageSize = 25;
+const shopifyProductPageLimit = 50;
+const shopifyProductsQuery = `
+  query ValmondProducts($after: String) {
+    products(first: ${shopifyProductPageSize}, after: $after, query: "status:active", sortKey: TITLE) {
+      nodes {
+        id
+        title
+        handle
+        description
+        status
+        featuredImage { url altText }
+        variants(first: ${shopifyVariantPageSize}) {
+          nodes {
+            id
+            title
+            availableForSale
+            price { amount currencyCode }
+            selectedOptions { name value }
+          }
+          pageInfo { hasNextPage }
+        }
+      }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+`;
 
 export function createRequestHandler({
   publicRoot,
@@ -37,6 +67,7 @@ export function createRequestHandler({
   shopifyFetch = fetch,
 }) {
   const signInAttempts = new Map();
+  const shopifyTokenRefreshes = new Map();
   const cookieSuffix = `Path=/; HttpOnly; SameSite=Lax${publicOrigin?.startsWith("https:") ? "; Secure" : ""}`;
   const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
@@ -93,6 +124,221 @@ export function createRequestHandler({
       return sendJson(req, res, status, { error: { message } });
     }
     return shopifyFeedback(res, "failed", reason);
+  }
+
+  function shopifyApiError(status, message) {
+    const error = new Error(message);
+    error.status = status;
+    return error;
+  }
+
+  async function getShopifyAccessToken(slug, forceRefresh = false) {
+    const runningRefresh = shopifyTokenRefreshes.get(slug);
+    if (runningRefresh) return runningRefresh;
+
+    const connection = await store.shopifyConnection(slug);
+    if (!connection) throw shopifyApiError(409, "Connect a Shopify store before importing products.");
+    if (!forceRefresh && connection.access_token_expires_at > Date.now() + 60_000) {
+      return decryptShopifyToken(connection.access_token, shopify.tokenEncryptionKey);
+    }
+    const pendingRefresh = shopifyTokenRefreshes.get(slug);
+    if (pendingRefresh) return pendingRefresh;
+
+    const refresh = (async () => {
+      if (connection.refresh_token_expires_at <= Date.now()) {
+        throw shopifyApiError(409, "Shopify authorization expired. Reconnect the store to continue.");
+      }
+      let response;
+      try {
+        response = await shopifyFetch(`https://${connection.shop_domain}/admin/oauth/access_token`, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+          body: new URLSearchParams({
+            client_id: shopify.clientId,
+            client_secret: shopify.clientSecret,
+            grant_type: "refresh_token",
+            refresh_token: decryptShopifyToken(connection.refresh_token, shopify.tokenEncryptionKey),
+          }),
+        });
+      } catch (error) {
+        console.error(`Shopify token refresh request failed for ${connection.shop_domain}.`, error);
+        throw shopifyApiError(502, "Could not reach Shopify to refresh authorization. Try again.");
+      }
+      if (!response.ok) {
+        console.error(`Shopify token refresh failed with HTTP ${response.status} for ${connection.shop_domain}.`);
+        throw shopifyApiError(response.status === 400 || response.status === 401 ? 409 : 502,
+          response.status === 400 || response.status === 401
+            ? "Shopify authorization expired. Reconnect the store to continue."
+            : "Shopify could not refresh authorization. Try again.");
+      }
+
+      let tokens;
+      try {
+        tokens = await response.json();
+      } catch (error) {
+        console.error(`Shopify returned an unreadable refresh response for ${connection.shop_domain}.`, error);
+        throw shopifyApiError(502, "Shopify returned an unreadable authorization response.");
+      }
+      if (typeof tokens?.access_token !== "string" || typeof tokens?.refresh_token !== "string"
+        || !Number.isFinite(tokens?.expires_in) || tokens.expires_in <= 0
+        || !Number.isFinite(tokens?.refresh_token_expires_in) || tokens.refresh_token_expires_in <= 0) {
+        console.error(`Shopify returned incomplete refreshed tokens for ${connection.shop_domain}.`);
+        throw shopifyApiError(502, "Shopify returned incomplete authorization details.");
+      }
+      const scopes = typeof tokens.scope === "string"
+        ? tokens.scope.split(",").map((scope) => scope.trim())
+        : connection.scope.split(",").map((scope) => scope.trim());
+      if (!scopes.includes("read_products")) {
+        throw shopifyApiError(403, "Shopify no longer grants product access. Reconnect and approve product access.");
+      }
+
+      const rotated = await store.rotateShopifyTokens(slug, connection.refresh_token, {
+        accessToken: encryptShopifyToken(tokens.access_token, shopify.tokenEncryptionKey),
+        refreshToken: encryptShopifyToken(tokens.refresh_token, shopify.tokenEncryptionKey),
+        accessTokenExpiresAt: Date.now() + tokens.expires_in * 1000,
+        refreshTokenExpiresAt: Date.now() + tokens.refresh_token_expires_in * 1000,
+        scope: scopes.join(","),
+      });
+      if (!rotated) {
+        throw shopifyApiError(409, "The Shopify connection changed while refreshing. Reload the editor and try again.");
+      }
+      return tokens.access_token;
+    })();
+
+    shopifyTokenRefreshes.set(slug, refresh);
+    try {
+      return await refresh;
+    } finally {
+      if (shopifyTokenRefreshes.get(slug) === refresh) shopifyTokenRefreshes.delete(slug);
+    }
+  }
+
+  async function shopifyGraphql(slug, query, variables) {
+    const connection = await store.shopifyConnection(slug);
+    if (!connection) throw shopifyApiError(409, "Connect a Shopify store before importing products.");
+    let response;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const accessToken = await getShopifyAccessToken(slug, attempt > 0);
+      try {
+        response = await shopifyFetch(`https://${connection.shop_domain}/admin/api/${shopifyApiVersion}/graphql.json`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json", "X-Shopify-Access-Token": accessToken },
+          body: JSON.stringify({ query, variables }),
+        });
+      } catch (error) {
+        console.error("Shopify Admin GraphQL request failed.", error);
+        throw shopifyApiError(502, "Could not reach Shopify to retrieve products. Try again.");
+      }
+      if (response.status !== 401 || attempt > 0) break;
+    }
+    if (!response.ok) {
+      console.error(`Shopify Admin GraphQL returned HTTP ${response.status}.`);
+      throw shopifyApiError(response.status === 401 ? 409 : 502,
+        response.status === 401
+          ? "Shopify authorization expired. Reconnect the store to continue."
+          : "Shopify could not return its products. Try again.");
+    }
+    let payload;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      console.error("Shopify returned an unreadable Admin GraphQL response.", error);
+      throw shopifyApiError(502, "Shopify returned an unreadable product response.");
+    }
+    if (Array.isArray(payload.errors) && payload.errors.length) {
+      console.error("Shopify Admin GraphQL returned errors.", payload.errors);
+      const denied = payload.errors.some((item) => item.extensions?.code === "ACCESS_DENIED");
+      throw shopifyApiError(denied ? 403 : 502,
+        denied ? "Shopify product access was denied. Reconnect the store and approve product access."
+          : "Shopify could not return its products. Try again.");
+    }
+    return { data: payload.data, cost: payload.extensions?.cost };
+  }
+
+  async function waitForShopifyThrottle(cost) {
+    const available = cost?.throttleStatus?.currentlyAvailable;
+    const restoreRate = cost?.throttleStatus?.restoreRate;
+    const requested = cost?.requestedQueryCost;
+    if (!Number.isFinite(available) || !Number.isFinite(restoreRate) || restoreRate <= 0
+      || !Number.isFinite(requested) || available >= requested) return;
+    await new Promise((resolve) => setTimeout(resolve, Math.ceil(((requested - available) / restoreRate) * 1000)));
+  }
+
+  async function syncShopifyProducts(slug) {
+    const connection = await store.shopifyConnection(slug);
+    if (!connection) throw shopifyApiError(409, "Connect a Shopify store before importing products.");
+    if (!connection.scope.split(",").map((scope) => scope.trim()).includes("read_products")) {
+      throw shopifyApiError(403, "This Shopify connection does not have product access. Reconnect and approve product access.");
+    }
+
+    const products = [];
+    let after = null;
+    let hasMore = true;
+    for (let page = 0; page < shopifyProductPageLimit && hasMore; page += 1) {
+      const { data, cost } = await shopifyGraphql(slug, shopifyProductsQuery, { after });
+      const result = data?.products;
+      if (!Array.isArray(result?.nodes) || typeof result.pageInfo?.hasNextPage !== "boolean") {
+        throw shopifyApiError(502, "Shopify returned an unexpected product response.");
+      }
+      for (const product of result.nodes) {
+        if (typeof product.id !== "string" || typeof product.title !== "string"
+          || !Array.isArray(product.variants?.nodes)) {
+          throw shopifyApiError(502, "Shopify returned incomplete product details.");
+        }
+        products.push({
+          id: product.id,
+          title: product.title,
+          handle: typeof product.handle === "string" ? product.handle : "",
+          description: typeof product.description === "string" ? product.description : "",
+          status: typeof product.status === "string" ? product.status : "ACTIVE",
+          imageUrl: typeof product.featuredImage?.url === "string" ? product.featuredImage.url : null,
+          variantsTruncated: product.variants.pageInfo?.hasNextPage === true,
+          variants: product.variants.nodes.filter((variant) => typeof variant.id === "string"
+            && typeof variant.title === "string" && typeof variant.price?.amount === "string")
+            .map((variant) => ({
+              id: variant.id,
+              title: variant.title,
+              price: variant.price.amount,
+              currencyCode: variant.price.currencyCode,
+              availableForSale: Boolean(variant.availableForSale),
+              options: Array.isArray(variant.selectedOptions)
+                ? variant.selectedOptions.map(({ name, value }) => ({ name, value }))
+                : [],
+            })),
+        });
+      }
+      hasMore = result.pageInfo.hasNextPage;
+      after = result.pageInfo.endCursor;
+      if (hasMore && (typeof after !== "string" || !after)) {
+        throw shopifyApiError(502, "Shopify returned an invalid product-page cursor.");
+      }
+      if (hasMore) await waitForShopifyThrottle(cost);
+    }
+    const currentConnection = await store.shopifyConnection(slug);
+    if (!currentConnection || currentConnection.shop_domain !== connection.shop_domain) {
+      throw shopifyApiError(409, "The Shopify connection changed during sync. Reload the editor and try again.");
+    }
+    await store.replaceShopifyProducts(slug, products);
+    return { products: await store.shopifyProducts(slug), truncated: hasMore };
+  }
+
+  async function shopifyProductsRoute(req, res, sync) {
+    if (sync) requireSameOrigin(req);
+    if (sync) await readForm(req, 4096);
+    const slug = await store.sessionSite(sessionToken(req));
+    if (!slug) return sendJson(req, res, 401, { error: { message: "Sign in to continue." } });
+    try {
+      if (sync) return sendJson(req, res, 200, await syncShopifyProducts(slug));
+      const connection = await store.shopifyConnection(slug);
+      if (!connection) return sendJson(req, res, 409, { error: { message: "Connect a Shopify store before importing products." } });
+      return sendJson(req, res, 200, { products: await store.shopifyProducts(slug) });
+    } catch (error) {
+      if (!(error instanceof Error) || !Number.isInteger(error.status)) {
+        console.error("Could not retrieve Shopify products.", error);
+        return sendJson(req, res, 500, { error: { message: "Could not retrieve Shopify products. Try again." } });
+      }
+      return sendJson(req, res, error.status, { error: { message: error.message } });
+    }
   }
 
   function notFound(req, res) {
@@ -447,6 +693,12 @@ export function createRequestHandler({
         shopDomain: connection?.shop_domain ?? null,
         scopes: connection?.scope ?? "",
       });
+    }
+    if (req.method === "GET" && pathname === "/api/editor/shopify/products") {
+      return shopifyProductsRoute(req, res, false);
+    }
+    if (req.method === "POST" && pathname === "/api/editor/shopify/products/sync") {
+      return shopifyProductsRoute(req, res, true);
     }
     if (req.method === "POST" && pathname === "/api/editor/login") return apiLogin(req, res);
     if (req.method === "POST" && pathname === "/api/editor/shopify/connect") return beginShopifyConnection(req, res);

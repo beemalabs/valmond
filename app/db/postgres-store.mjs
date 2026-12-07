@@ -51,8 +51,24 @@ const schema = `
     scope TEXT NOT NULL,
     updated_at BIGINT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS shopify_products (
+    site_slug TEXT NOT NULL REFERENCES sites(slug) ON DELETE CASCADE,
+    product_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    handle TEXT NOT NULL,
+    description TEXT NOT NULL,
+    status TEXT NOT NULL,
+    image_url TEXT,
+    variants JSONB NOT NULL,
+    variants_truncated BOOLEAN NOT NULL DEFAULT FALSE,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (site_slug, product_id)
+  );
+  CREATE INDEX IF NOT EXISTS shopify_products_title ON shopify_products(site_slug, title);
   CREATE INDEX IF NOT EXISTS shopify_oauth_expiry ON shopify_oauth_states(expires_at);
   INSERT INTO schema_migrations (version) VALUES (1) ON CONFLICT (version) DO NOTHING;
+  INSERT INTO schema_migrations (version) VALUES (2) ON CONFLICT (version) DO NOTHING;
+  INSERT INTO schema_migrations (version) VALUES (3) ON CONFLICT (version) DO NOTHING;
 `;
 
 function snapshot(row) {
@@ -200,12 +216,64 @@ export async function openPostgresStore(connectionString) {
         ],
       );
     },
+    async rotateShopifyTokens(slug, expectedRefreshToken, connection) {
+      const { rowCount } = await pool.query(
+        `UPDATE shopify_connections SET
+           access_token = $1, refresh_token = $2, access_token_expires_at = $3,
+           refresh_token_expires_at = $4, scope = $5, updated_at = $6
+         WHERE site_slug = $7 AND refresh_token = $8`,
+        [
+          connection.accessToken,
+          connection.refreshToken,
+          connection.accessTokenExpiresAt,
+          connection.refreshTokenExpiresAt,
+          connection.scope,
+          Date.now(),
+          slug,
+          expectedRefreshToken,
+        ],
+      );
+      return rowCount > 0;
+    },
     async disconnectShopify(slug) {
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
         await client.query("DELETE FROM shopify_oauth_states WHERE site_slug = $1", [slug]);
         await client.query("DELETE FROM shopify_connections WHERE site_slug = $1", [slug]);
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+    async shopifyProducts(slug) {
+      const { rows } = await pool.query(
+        "SELECT product_id AS id, title, handle, description, status, image_url AS \"imageUrl\", variants, variants_truncated AS \"variantsTruncated\" FROM shopify_products WHERE site_slug = $1 ORDER BY title",
+        [slug],
+      );
+      return rows;
+    },
+    async replaceShopifyProducts(slug, products) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("DELETE FROM shopify_products WHERE site_slug = $1", [slug]);
+        for (const product of products) {
+          await client.query(
+            `INSERT INTO shopify_products (
+               site_slug, product_id, title, handle, description, status, image_url,
+               variants, variants_truncated, updated_at
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10)`,
+            [
+              slug, product.id, product.title, product.handle, product.description,
+              product.status, product.imageUrl, JSON.stringify(product.variants),
+              product.variantsTruncated, Date.now(),
+            ],
+          );
+        }
         await client.query("COMMIT");
       } catch (error) {
         await client.query("ROLLBACK");

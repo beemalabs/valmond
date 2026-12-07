@@ -64,6 +64,13 @@ export function openStore(directory) {
   const findShopifyConnection = db.prepare("SELECT * FROM shopify_connections WHERE site_slug = ?");
   const deleteShopifyConnection = db.prepare("DELETE FROM shopify_connections WHERE site_slug = ?");
   const deleteShopifyStatesForSite = db.prepare("DELETE FROM shopify_oauth_states WHERE site_slug = ?");
+  const listShopifyProducts = db.prepare("SELECT * FROM shopify_products WHERE site_slug = ? ORDER BY title COLLATE NOCASE");
+  const deleteShopifyProducts = db.prepare("DELETE FROM shopify_products WHERE site_slug = ?");
+  const insertShopifyProduct = db.prepare(`
+    INSERT INTO shopify_products (
+      site_slug, product_id, title, handle, description, status, image_url, variants, variants_truncated, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
   const saveShopifyConnection = db.prepare(`
     INSERT INTO shopify_connections (
       site_slug, shop_domain, access_token, refresh_token,
@@ -77,6 +84,13 @@ export function openStore(directory) {
       refresh_token_expires_at = excluded.refresh_token_expires_at,
       scope = excluded.scope,
       updated_at = excluded.updated_at
+  `);
+  const rotateShopifyTokens = db.prepare(`
+    UPDATE shopify_connections SET
+      access_token = ?, refresh_token = ?, access_token_expires_at = ?,
+      refresh_token_expires_at = ?, scope = ?, updated_at = ?
+    WHERE site_slug = ? AND refresh_token = ?
+    RETURNING site_slug
   `);
   const saveDraft = db.prepare("UPDATE sites SET draft = ?, draft_version = ? WHERE slug = ?");
   const publishDraft = db.prepare(`
@@ -170,11 +184,63 @@ export function openStore(directory) {
       );
     },
 
+    rotateShopifyTokens(slug, expectedRefreshToken, connection) {
+      return Boolean(rotateShopifyTokens.get(
+        connection.accessToken,
+        connection.refreshToken,
+        connection.accessTokenExpiresAt,
+        connection.refreshTokenExpiresAt,
+        connection.scope,
+        Date.now(),
+        slug,
+        expectedRefreshToken,
+      ));
+    },
+
     disconnectShopify(slug) {
       db.exec("BEGIN IMMEDIATE");
       try {
         deleteShopifyStatesForSite.run(slug);
+        deleteShopifyProducts.run(slug);
         deleteShopifyConnection.run(slug);
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+
+    shopifyProducts(slug) {
+      return listShopifyProducts.all(slug).map((product) => ({
+        id: product.product_id,
+        title: product.title,
+        handle: product.handle,
+        description: product.description,
+        status: product.status,
+        imageUrl: product.image_url,
+        variantsTruncated: Boolean(product.variants_truncated),
+        variants: JSON.parse(product.variants),
+      }));
+    },
+
+    replaceShopifyProducts(slug, products) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        deleteShopifyProducts.run(slug);
+        for (const product of products) {
+          insertShopifyProduct.run(
+            slug,
+            product.id,
+            product.title,
+            product.handle,
+            product.description,
+            product.status,
+            product.imageUrl,
+            JSON.stringify(product.variants),
+            product.variantsTruncated ? 1 : 0,
+            Date.now(),
+          );
+        }
         db.exec("COMMIT");
       } catch (error) {
         db.exec("ROLLBACK");

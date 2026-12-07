@@ -32,5 +32,6 @@ test("migrations preserve an existing database and apply only once", (context) =
   assert.equal(db.prepare("SELECT draft FROM sites WHERE slug = ?").get("existing-shop").draft, "{}");
   assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sessions'").get());
   assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'shopify_connections'").get());
-  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get().count, 2);
+  assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'shopify_products'").get());
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get().count, 3);
 });
