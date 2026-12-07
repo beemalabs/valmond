@@ -11,7 +11,7 @@ import {
   validateShopifyTokenEncryptionKey,
   verifyShopifyHmac,
 } from "../shopify.mjs";
-import { createShopifyStorefront, linkedShopifyVariants } from "../storefront/shopify.mjs";
+import { createShopifyStorefront, linkedShopifyVariants, ShopifyOnlineStoreLockedError } from "../storefront/shopify.mjs";
 import { FormError, isEmail, isSlug } from "../validation.mjs";
 import { passwordMatches, sessionAge } from "../db/store.mjs";
 
@@ -727,7 +727,14 @@ export function createRequestHandler({
       const slug = await store.sessionSite(sessionToken(req));
       if (!slug) return sendJson(req, res, 401, { error: { message: "Sign in to continue." } });
       const site = await store.site(slug);
-      return shopifyVariants(req, res, slug, JSON.parse(site.draft));
+      try {
+        return await shopifyVariants(req, res, slug, JSON.parse(site.draft));
+      } catch (error) {
+        if (!(error instanceof ShopifyOnlineStoreLockedError)) throw error;
+        return sendJson(req, res, error.status, { error: {
+          message: "Shopify’s Online Store is password-protected. In Shopify, go to Online Store → Preferences and turn off password protection to enable live shopping.",
+        } });
+      }
     }
     if (req.method === "GET" && pathname === "/api/editor/shopify/status") {
       const slug = await store.sessionSite(sessionToken(req));

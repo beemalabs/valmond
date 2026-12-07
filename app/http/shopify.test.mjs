@@ -184,23 +184,6 @@ test("Shopify OAuth refreshes expiring tokens and imports a paginated product ca
   assert.equal(imported.truncated, false);
   assert.deepEqual(imported.products, [
     {
-      id: "gid://shopify/Product/123",
-      title: "Linen Shirt",
-      handle: "linen-shirt",
-      description: "A relaxed linen shirt.",
-      status: "ACTIVE",
-      imageUrl: "https://cdn.shopify.com/shirt.webp",
-      variantsTruncated: false,
-      variants: [{
-        id: "gid://shopify/ProductVariant/456",
-        title: "Small",
-        price: "89.00",
-        currencyCode: "USD",
-        availableForSale: true,
-        options: [{ name: "Size", value: "S" }],
-      }],
-    },
-    {
       id: "gid://shopify/Product/789",
       title: "Cotton Trouser",
       handle: "cotton-trouser",
@@ -215,6 +198,23 @@ test("Shopify OAuth refreshes expiring tokens and imports a paginated product ca
         currencyCode: "USD",
         availableForSale: false,
         options: [],
+      }],
+    },
+    {
+      id: "gid://shopify/Product/123",
+      title: "Linen Shirt",
+      handle: "linen-shirt",
+      description: "A relaxed linen shirt.",
+      status: "ACTIVE",
+      imageUrl: "https://cdn.shopify.com/shirt.webp",
+      variantsTruncated: false,
+      variants: [{
+        id: "gid://shopify/ProductVariant/456",
+        title: "Small",
+        price: "89.00",
+        currencyCode: "USD",
+        availableForSale: true,
+        options: [{ name: "Size", value: "S" }],
       }],
     },
   ]);

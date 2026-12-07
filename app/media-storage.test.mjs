@@ -4,6 +4,8 @@ import test from "node:test";
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { createLocalMediaStorage, createS3MediaStorage } from "./media-storage.mjs";
 
+const testAccessKeyId = "0123456789abcdef".repeat(2);
+
 test("local media storage returns SQLite image bytes", async () => {
   const media = createLocalMediaStorage();
   const bytes = Buffer.from("local image");
@@ -25,7 +27,7 @@ test("S3 media storage uploads, reads, and deletes private objects by stable key
   const media = createS3MediaStorage({
     endpoint: "https://account.r2.cloudflarestorage.com",
     bucket: "valmond-media",
-    accessKeyId: "test-key",
+    accessKeyId: testAccessKeyId,
     secretAccessKey: "test-secret",
   }, client);
 
@@ -59,7 +61,7 @@ test("R2 uploads omit the SDK's optional request checksum", async (context) => {
   const media = createS3MediaStorage({
     endpoint: `http://127.0.0.1:${server.address().port}/some/path/`,
     bucket: "valmond-media",
-    accessKeyId: "test-key",
+    accessKeyId: testAccessKeyId,
     secretAccessKey: "test-secret",
     region: "us",
   });

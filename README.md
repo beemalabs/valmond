@@ -38,6 +38,8 @@ In **Store settings**, connect a Shopify store with its `*.myshopify.com` domain
 
 The shopping drawer loads variant names, prices in the Shopify storefront currency, and availability from the Shopify Storefront API. Make the linked products available to the Shopify Online Store sales channel and publish the look in Valmond. Shoppers can add the exact variants to their bag and continue to Shopify-hosted checkout. Draft previews show live product information. Checkout uses the published storefront.
 
+If Shopify reports “Online Store channel is locked,” open **Online Store → Preferences** in Shopify. When the store is ready for shoppers, turn off **Password protection** under **Store access** and save. Shopify requires an eligible plan to remove password protection. [Shopify password protection](https://help.shopify.com/en/manual/online-store/themes/password-page)
+
 ## Host the app
 
 Run `npm run build` before deploying, then run `npm start` on a Node.js 24+ web-service host. The Node server serves the built app, editor, API, and assets from one origin. Set `VALMOND_HOST=0.0.0.0` and use the `PORT` provided by your host.

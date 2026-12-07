@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test from "node:test";
+import { createShopifyStorefront } from "../storefront/shopify.mjs";
 import { createRequestHandler } from "./handler.mjs";
 
 test("storefront uses live Shopify variants and only checks out the published selection", async (context) => {
@@ -30,6 +31,7 @@ test("storefront uses live Shopify variants and only checks out the published se
   ]);
   const requestedCarts = [];
   let limitStock = false;
+  let locked = false;
   let connected = true;
   const server = createServer(createRequestHandler({
     store: {
@@ -41,12 +43,17 @@ test("storefront uses live Shopify variants and only checks out the published se
     shopifyFetch: async (url, options) => {
       assert.equal(url, "https://atelier.myshopify.com/api/2026-10/graphql.json");
       assert.equal(options.headers["X-Shopify-Access-Token"], undefined);
-      const { query, variables } = JSON.parse(options.body);
-      if (query.includes("query ValmondVariants")) {
+      const { operationName, query, variables } = JSON.parse(options.body);
+      if (locked) return Response.json({
+        errors: [{ message: "Online Store channel is locked.", extensions: { code: "BAD_REQUEST" } }],
+      }, { status: 400 });
+      if (operationName === "ValmondVariants") {
+        assert.match(query, /query ValmondVariants/);
         return Response.json({ data: {
           nodes: variables.ids.map((id) => variants.has(id) ? { id, ...variants.get(id) } : null),
         } });
       }
+      assert.equal(operationName, "ValmondCheckout");
       assert.match(query, /cartCreate/);
       assert.equal(variables.lineCount, variables.lines.length);
       requestedCarts.push(variables.lines);
@@ -109,7 +116,50 @@ test("storefront uses live Shopify variants and only checks out the published se
   const limited = await checkout([{ variantId: blue, quantity: 3 }]);
   assert.equal(limited.status, 409);
   assert.equal((await limited.json()).checkoutUrl, undefined);
+
+  locked = true;
+  context.mock.method(console, "error", () => {});
+  const lockedCatalog = await fetch(`${shop}/variants`);
+  assert.equal(lockedCatalog.status, 503);
+  assert.equal((await lockedCatalog.json()).error.message, "Online shopping is currently unavailable.");
+  const lockedPreview = await fetch(preview, { headers: { Cookie: `valmond_session=${sessionToken}` } });
+  assert.equal(lockedPreview.status, 503);
+  assert.match((await lockedPreview.json()).error.message, /password-protected.*Online Store → Preferences/);
+  const lockedCheckout = await checkout([{ variantId: blue, quantity: 1 }]);
+  assert.equal(lockedCheckout.status, 503);
+  assert.equal((await lockedCheckout.json()).error.message, "Online shopping is currently unavailable.");
+
   connected = false;
   assert.deepEqual(await fetch(`${shop}/variants`).then((response) => response.json()), { variants: {} });
   assert.equal((await checkout([{ variantId: blue, quantity: 1 }])).status, 409);
+});
+
+test("Shopify HTTP 400 logs the rejected operation and Shopify's error details", async (context) => {
+  const log = context.mock.method(console, "error", () => {});
+  const shopify = createShopifyStorefront(async () => Response.json({
+    errors: [{
+      message: "Checkout request rejected. See https://shop.example/cart/c/example?key=private-key",
+      extensions: { code: "BAD_USER_INPUT" },
+    }],
+  }, {
+    status: 400,
+    headers: { "X-Request-ID": "shopify-request-id", "X-Shopify-API-Version": "2026-10" },
+  }), "2026-10");
+  const variantId = "gid://shopify/ProductVariant/456";
+  const links = new Map([[variantId, new Set(["gid://shopify/Product/123"])]]);
+
+  await assert.rejects(shopify.checkout("atelier.myshopify.com", links, { lines: [{ variantId, quantity: 1 }] }), {
+    status: 502,
+    message: "Shopify is temporarily unavailable. Try again.",
+  });
+  assert.equal(log.mock.callCount(), 1);
+  const [message, details] = log.mock.calls[0].arguments;
+  assert.match(message, /ValmondCheckout failed \(HTTP 400\)/);
+  assert.deepEqual(JSON.parse(details), {
+    shop: "atelier.myshopify.com",
+    requestId: "shopify-request-id",
+    apiVersion: "2026-10",
+    responseType: "application/json",
+    errors: [{ code: "BAD_USER_INPUT", message: "Checkout request rejected. See [redacted]" }],
+  });
 });

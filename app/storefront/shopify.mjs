@@ -73,23 +73,53 @@ function checkoutLines(body, links) {
   return quantities;
 }
 
+function responseErrors(payload) {
+  const errors = payload?.errors ?? payload?.error ?? payload?.message;
+  return (Array.isArray(errors) ? errors : [errors]).slice(0, 5).flatMap((error) => {
+    const message = typeof error === "string" ? error : error?.message;
+    if (typeof message !== "string") return [];
+    return [{
+      code: error?.extensions?.code,
+      message: message.replace(/(?:https?:\/\/|gid:\/\/shopify\/Cart\/)\S+/gi, "[redacted]").replace(/\s+/g, " ").trim().slice(0, 400),
+    }];
+  });
+}
+
+export class ShopifyOnlineStoreLockedError extends FormError {
+  constructor() {
+    super("Online shopping is currently unavailable.", null, 503);
+  }
+}
+
 export function createShopifyStorefront(shopifyFetch, apiVersion) {
-  async function graphql(domain, query, variables) {
+  async function graphql(domain, operationName, query, variables) {
+    let response;
     try {
-      const response = await shopifyFetch(`https://${domain}/api/${apiVersion}/graphql.json`, {
+      response = await shopifyFetch(`https://${domain}/api/${apiVersion}/graphql.json`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ query, variables }),
+        body: JSON.stringify({ operationName, query, variables }),
         redirect: "error",
         signal: AbortSignal.timeout(10000),
       });
-      if (response.ok) {
-        const payload = await response.json();
-        if (payload.data && !payload.errors?.length) return payload.data;
-      }
-      console.error(`Shopify Storefront GraphQL returned an unsuccessful response (HTTP ${response.status}).`);
     } catch (error) {
-      console.error("Shopify Storefront GraphQL request failed.", error);
+      console.error(`Shopify Storefront ${operationName} request failed for ${domain}.`, error);
+      throw new FormError("Shopify is temporarily unavailable. Try again.", null, 502);
+    }
+
+    const payload = await response.json().catch(() => null);
+    if (response.ok && payload?.data && !payload.errors?.length) return payload.data;
+
+    const errors = responseErrors(payload);
+    console.error(`Shopify Storefront ${operationName} failed (HTTP ${response.status}).`, JSON.stringify({
+      shop: domain,
+      requestId: response.headers.get("x-request-id"),
+      apiVersion: response.headers.get("x-shopify-api-version") ?? apiVersion,
+      responseType: response.headers.get("content-type"),
+      errors,
+    }));
+    if (response.status === 400 && errors.some(({ message }) => /^Online Store channel is locked\.?$/i.test(message))) {
+      throw new ShopifyOnlineStoreLockedError();
     }
     throw new FormError("Shopify is temporarily unavailable. Try again.", null, 502);
   }
@@ -99,7 +129,7 @@ export function createShopifyStorefront(shopifyFetch, apiVersion) {
       const variants = {};
       const ids = [...links.keys()];
       for (let index = 0; index < ids.length; index += variantBatchSize) {
-        const data = await graphql(domain, variantsQuery, { ids: ids.slice(index, index + variantBatchSize) });
+        const data = await graphql(domain, "ValmondVariants", variantsQuery, { ids: ids.slice(index, index + variantBatchSize) });
         if (!Array.isArray(data.nodes)) {
           throw new FormError("Shopify returned an unreadable variant catalog. Try again.", null, 502);
         }
@@ -116,7 +146,7 @@ export function createShopifyStorefront(shopifyFetch, apiVersion) {
     async checkout(domain, links, body) {
       const quantities = checkoutLines(body, links);
       const lines = [...quantities].map(([merchandiseId, quantity]) => ({ merchandiseId, quantity }));
-      const { cartCreate } = await graphql(domain, cartCreateMutation, { lines, lineCount: lines.length });
+      const { cartCreate } = await graphql(domain, "ValmondCheckout", cartCreateMutation, { lines, lineCount: lines.length });
       const userError = cartCreate?.userErrors?.[0];
       if (userError) {
         throw new FormError(userError.message || "Shopify could not add these items to checkout.", null, 409);

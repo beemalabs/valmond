@@ -16,7 +16,7 @@ test("editor JSON API authenticates, publishes drafts, and exposes published sto
 
   const server = createServer(createRequestHandler({
     publicRoot: new URL("../../public/", import.meta.url),
-    clientRoot: new URL("../../client/dist/", import.meta.url),
+    clientRoot: new URL("../../client/", import.meta.url),
     store,
   }));
   context.after(async () => {
@@ -30,7 +30,7 @@ test("editor JSON API authenticates, publishes drafts, and exposes published sto
 
   const editorPage = await request("/editor");
   assert.equal(editorPage.status, 200);
-  assert.match(editorPage.headers.get("content-security-policy"), /img-src 'self' data: blob;/);
+  assert.match(editorPage.headers.get("content-security-policy"), /img-src 'self' data: blob:;/);
 
   const stylesheet = await request("/css/style.css?v=checkout-center-1");
   assert.equal(stylesheet.status, 200);
