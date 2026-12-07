@@ -15,6 +15,7 @@ function lookForm(look) {
     form.set(`product-${index}-price`, String(piece.price));
     form.set(`product-${index}-id`, piece.shopifyProductId ?? "");
     form.set(`product-${index}-sizes`, piece.sizes?.join(", ") ?? (piece.position === "feet" ? "EU 36, EU 37" : "XS, S, M, L, XL"));
+    for (const variantId of piece.shopifyVariantIds ?? []) form.append(`product-${index}-variants`, variantId);
   }
   return form;
 }
@@ -125,7 +126,7 @@ test("merchants can delete a selected look but must keep one", async () => {
   );
 });
 
-test("merchants can add a product with its Shopify ID to a look", async () => {
+test("merchants can add a product with selected Shopify variants to a look", async () => {
   const draft = structuredClone(starter);
   const look = { ...structuredClone(draft.looks[0]), id: "look-with-products", pieces: [] };
   draft.looks.push(look);
@@ -136,6 +137,7 @@ test("merchants can add a product with its Shopify ID to a look", async () => {
   form.set("new-product-price", "249.50");
   form.set("new-product-sizes", "XS, S, M, L, XL");
   form.set("new-product-id", "123456789");
+  form.append("new-product-variants", "gid://shopify/ProductVariant/987654321");
 
   await editDraft(draft, look.id, form, "add-product");
 
@@ -146,6 +148,7 @@ test("merchants can add a product with its Shopify ID to a look", async () => {
     sizes: ["XS", "S", "M", "L", "XL"],
     position: "mid",
     shopifyProductId: "gid://shopify/Product/123456789",
+    shopifyVariantIds: ["gid://shopify/ProductVariant/987654321"],
   }]);
 });
 
@@ -176,6 +179,7 @@ test("merchants can edit product details and Shopify IDs", async () => {
   form.set("product-0-material", "Recycled nylon");
   form.set("product-0-price", "915.25");
   form.set("product-0-id", "gid://shopify/Product/987654321");
+  form.set("product-0-variants", "gid://shopify/ProductVariant/987654321");
   form.set("product-0-sizes", "XS, S, M, L");
 
   await editDraft(draft, look.id, form, "save");
@@ -185,6 +189,48 @@ test("merchants can edit product details and Shopify IDs", async () => {
   assert.equal(look.pieces[0].price, 915.25);
   assert.deepEqual(look.pieces[0].sizes, ["XS", "S", "M", "L"]);
   assert.equal(look.pieces[0].shopifyProductId, "gid://shopify/Product/987654321");
+  assert.deepEqual(look.pieces[0].shopifyVariantIds, ["gid://shopify/ProductVariant/987654321"]);
+});
+
+test("adding a product requires at least one valid Shopify variant", async () => {
+  const draft = structuredClone(starter);
+  const look = { ...structuredClone(draft.looks[0]), id: "look-without-variant", pieces: [] };
+  draft.looks.push(look);
+  const form = new FormData();
+  for (const field of lookFields) form.set(field.name, look[field.name]);
+  form.set("new-product-name", "Linen jacket");
+  form.set("new-product-material", "");
+  form.set("new-product-price", "249.50");
+  form.set("new-product-sizes", "XS, S, M, L, XL");
+  form.set("new-product-id", "123456789");
+  form.set("new-product-variants", "not-a-shopify-variant");
+
+  await assert.rejects(
+    editDraft(draft, look.id, form, "add-product"),
+    (error) => error instanceof FormError && error.field === "new-product-variants",
+  );
+  assert.deepEqual(look.pieces, []);
+});
+
+test("adding a product without selecting a variant is rejected", async () => {
+  const draft = structuredClone(starter);
+  const look = { ...structuredClone(draft.looks[0]), id: "look-with-no-selected-variant", pieces: [] };
+  draft.looks.push(look);
+  const form = new FormData();
+  for (const field of lookFields) form.set(field.name, look[field.name]);
+  form.set("new-product-name", "Linen jacket");
+  form.set("new-product-material", "");
+  form.set("new-product-price", "249.50");
+  form.set("new-product-sizes", "XS, S, M, L, XL");
+  form.set("new-product-id", "123456789");
+
+  await assert.rejects(
+    editDraft(draft, look.id, form, "add-product"),
+    (error) => error instanceof FormError
+      && error.field === "new-product-variants"
+      && error.message === "Choose at least one available Shopify variant.",
+  );
+  assert.deepEqual(look.pieces, []);
 });
 
 test("product sizes must be present, unique, and within the supported limit", async () => {

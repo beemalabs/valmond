@@ -167,6 +167,19 @@ function normalizeShopifyProductId(value, field) {
   return `gid://shopify/Product/${match[1]}`;
 }
 
+function normalizeShopifyVariantIds(values, field, required = false) {
+  if (values.length > 25) throw new FormError("Choose no more than 25 Shopify variants.", field);
+  const ids = values.map((value) => {
+    const variantId = typeof value === "string" ? value.trim() : "";
+    const match = /^(?:gid:\/\/shopify\/ProductVariant\/)?([1-9]\d{0,19})$/.exec(variantId);
+    if (!match) throw new FormError("Choose valid Shopify product variants.", field);
+    return `gid://shopify/ProductVariant/${match[1]}`;
+  });
+  const uniqueIds = [...new Set(ids)];
+  if (required && !uniqueIds.length) throw new FormError("Choose at least one available Shopify variant.", field);
+  return uniqueIds;
+}
+
 function productName(value, field) {
   const name = typeof value === "string" ? value.trim() : "";
   if (!name) throw new FormError("Enter a product name.", field);
@@ -215,9 +228,13 @@ function updateProducts(look, form) {
     const productId = typeof input === "string" ? input.trim() : "";
     if (!productId) {
       delete piece.shopifyProductId;
+      delete piece.shopifyVariantIds;
       continue;
     }
     piece.shopifyProductId = normalizeShopifyProductId(productId, productIdField);
+    const variantIds = normalizeShopifyVariantIds(form.getAll(`product-${index}-variants`), `product-${index}-variants`);
+    if (variantIds.length) piece.shopifyVariantIds = variantIds;
+    else delete piece.shopifyVariantIds;
   }
 }
 
@@ -231,13 +248,17 @@ function newProduct(form) {
   const sizesField = "new-product-sizes";
   const sizes = productSizes(form.get(sizesField), sizesField);
   const productIdField = "new-product-id";
+  const shopifyProductId = normalizeShopifyProductId(form.get(productIdField), productIdField);
+  const variantIdsField = "new-product-variants";
+  const shopifyVariantIds = normalizeShopifyVariantIds(form.getAll(variantIdsField), variantIdsField, true);
   return {
     name,
     material,
     price,
     sizes,
     position: "mid",
-    shopifyProductId: normalizeShopifyProductId(form.get(productIdField), productIdField),
+    shopifyProductId,
+    shopifyVariantIds,
   };
 }
 

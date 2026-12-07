@@ -80,63 +80,133 @@ function Field({ field, value, error, required = true }) {
   </div>;
 }
 
+function applyImportedProduct(form, fieldNames, product, variantIds) {
+  const selectedVariants = product.variants.filter((variant) => variantIds.includes(variant.id) && variant.availableForSale);
+  const name = form.elements.namedItem(fieldNames.name);
+  const price = form.elements.namedItem(fieldNames.price);
+  const sizes = form.elements.namedItem(fieldNames.sizes);
+  if (name instanceof HTMLInputElement) name.value = product.title.slice(0, 100);
+  const usdVariant = selectedVariants.find((variant) => variant.currencyCode === "USD");
+  if (price instanceof HTMLInputElement) price.value = usdVariant?.price ?? "";
+  const availableSizes = selectedVariants
+    .map((variant) => variant.options.find((option) => option.name.toLowerCase() === "size")?.value)
+    .filter(Boolean);
+  const uniqueSizes = [...new Set(availableSizes)].slice(0, 24).map((size) => size.slice(0, 24));
+  if (sizes instanceof HTMLInputElement && uniqueSizes.length) sizes.value = uniqueSizes.join(", ");
+  else if (sizes instanceof HTMLInputElement && !selectedVariants.length) sizes.value = "";
+}
+
+function ShopifyProductPicker({
+  products, productId, variantIds = [], productIdField, variantIdField, fieldNames, required = false,
+}) {
+  const [selectedProductId, setSelectedProductId] = React.useState(productId ?? "");
+  const [selectedVariantIds, setSelectedVariantIds] = React.useState(variantIds);
+  const initializedProduct = React.useRef("");
+  const selectedProduct = products.find((product) => product.id === selectedProductId);
+
+  React.useEffect(() => {
+    if (!selectedProduct || initializedProduct.current === selectedProduct.id) return;
+    initializedProduct.current = selectedProduct.id;
+    setSelectedVariantIds(variantIds.length
+      ? variantIds
+      : selectedProduct.variants.filter((variant) => variant.availableForSale).map((variant) => variant.id));
+  }, [selectedProduct, variantIds]);
+
+  function chooseProduct(event) {
+    const productIdValue = event.currentTarget.value;
+    const product = products.find((item) => item.id === productIdValue);
+    setSelectedProductId(productIdValue);
+    if (!product) {
+      initializedProduct.current = "";
+      setSelectedVariantIds([]);
+      return;
+    }
+    const availableIds = product.variants.filter((variant) => variant.availableForSale).map((variant) => variant.id);
+    initializedProduct.current = product.id;
+    setSelectedVariantIds(availableIds);
+    applyImportedProduct(event.currentTarget.form, fieldNames, product, availableIds);
+  }
+
+  function toggleVariant(variant, checked, form) {
+    const nextIds = checked
+      ? [...selectedVariantIds, variant.id]
+      : selectedVariantIds.filter((id) => id !== variant.id);
+    setSelectedVariantIds(nextIds);
+    if (selectedProduct && form) applyImportedProduct(form, fieldNames, selectedProduct, nextIds);
+  }
+
+  const displayedVariantIds = new Set((selectedProduct?.variants ?? []).map((variant) => variant.id));
+  const retainedVariantIds = selectedVariantIds.filter((id) => !displayedVariantIds.has(id)
+    || selectedProduct?.variants.some((variant) => variant.id === id && !variant.availableForSale));
+  const productOptions = products.map((product) => {
+    const currency = product.variants[0]?.currencyCode;
+    const startingPrice = product.variants.find((variant) => variant.availableForSale)?.price
+      ?? product.variants[0]?.price;
+    return <option key={product.id} value={product.id}>
+      {product.title}{startingPrice && currency ? ` · ${currency} ${startingPrice}` : ""}{product.variantsTruncated ? " · first 25 variants" : ""}
+    </option>;
+  });
+  return <>
+    <label className="field shopify-product-picker">
+      <span>Choose an imported Shopify product</span>
+      <select id={productIdField} name={productIdField} value={selectedProductId} onChange={chooseProduct} required={required}>
+        <option value="">{products.length ? "Select a product…" : "Sync products from Shopify first"}</option>
+        {selectedProductId && !selectedProduct && <option value={selectedProductId}>Previously linked product (not in imported catalog)</option>}
+        {productOptions}
+      </select>
+    </label>
+    {selectedProduct ? <fieldset className="shopify-variant-picker">
+      <legend>Choose variants</legend>
+      <p className="field-hint">Selected variants are saved with this runway piece. Shopify “Size” options populate its sizes; the first selected USD variant sets its price.</p>
+      <div className="shopify-variant-picker__list">
+        {selectedProduct.variants.map((variant) => <label key={variant.id}>
+          <input
+            type="checkbox"
+            name={variantIdField}
+            value={variant.id}
+            checked={selectedVariantIds.includes(variant.id)}
+            disabled={!variant.availableForSale}
+            onChange={(event) => toggleVariant(variant, event.currentTarget.checked, event.currentTarget.form)}
+          />
+          <span>{variant.title}{variant.price && variant.currencyCode ? ` · ${variant.currencyCode} ${variant.price}` : ""}{!variant.availableForSale ? " · unavailable" : ""}</span>
+        </label>)}
+      </div>
+      {retainedVariantIds.map((id) => <input key={id} type="hidden" name={variantIdField} value={id} />)}
+      {selectedProduct.variantsTruncated && <span className="field-hint">Only the first 25 variants are imported. Review this product’s full variant list in Shopify before publishing.</span>}
+    </fieldset> : selectedVariantIds.map((id) => <input key={id} type="hidden" name={variantIdField} value={id} />)}
+  </>;
+}
+
 function ProductField({ piece, index, error, shopifyProducts }) {
   const defaultSizes = piece.position === "feet" ? defaultFootwearSizes : defaultApparelSizes;
-  const selectedProduct = shopifyProducts.find((product) => product.id === piece.shopifyProductId);
-  function chooseImportedProduct(event) {
-    const product = shopifyProducts.find((item) => item.id === event.currentTarget.value);
-    if (!product) return;
-    const form = event.currentTarget.form;
-    const variant = product.variants.find((item) => item.availableForSale && item.currencyCode === "USD")
-      ?? product.variants.find((item) => item.availableForSale)
-      ?? product.variants[0];
-    const names = form.elements.namedItem(`product-${index}-name`);
-    const price = form.elements.namedItem(`product-${index}-price`);
-    const productId = form.elements.namedItem(`product-${index}-id`);
-    const sizes = form.elements.namedItem(`product-${index}-sizes`);
-    if (names instanceof HTMLInputElement) names.value = product.title.slice(0, 100);
-    if (productId instanceof HTMLInputElement) productId.value = product.id;
-    if (price instanceof HTMLInputElement) {
-      price.value = variant?.currencyCode === "USD" ? variant.price : "";
-    }
-    const availableSizes = product.variants
-      .filter((item) => item.availableForSale)
-      .map((item) => item.options.find((option) => option.name.toLowerCase() === "size")?.value)
-      .filter(Boolean);
-    const uniqueSizes = [...new Set(availableSizes)].slice(0, 24).map((size) => size.slice(0, 24));
-    if (sizes instanceof HTMLInputElement && uniqueSizes.length) sizes.value = uniqueSizes.join(", ");
-  }
   const fields = [
     { name: `product-${index}-name`, label: "Product name", max: 100 },
     { name: `product-${index}-price`, label: "Price (USD)", type: "text" },
     { name: `product-${index}-material`, label: "Material or details (optional)", max: 120, required: false },
-    { name: `product-${index}-id`, label: "Shopify product ID (optional)", max: 45, required: false },
     { name: `product-${index}-sizes`, label: "Available sizes (comma-separated)", max: 600 },
   ];
   const values = [
     piece.name,
     piece.price,
     piece.material,
-    piece.shopifyProductId ?? "",
     Array.isArray(piece.sizes) && piece.sizes.length ? piece.sizes.join(", ") : defaultSizes.join(", "),
   ];
   return <div className="product-entry">
     <h3>{piece.name}</h3>
-    <label className="field shopify-product-picker">
-      <span>Choose an imported Shopify product</span>
-      <select key={`${piece.shopifyProductId ?? ""}-${shopifyProducts.length}`} defaultValue={selectedProduct?.id ?? ""} onChange={chooseImportedProduct} disabled={!shopifyProducts.length}>
-        <option value="">{shopifyProducts.length ? "Select a product…" : "Sync products from Shopify first"}</option>
-        {shopifyProducts.map((product) => {
-          const currency = product.variants[0]?.currencyCode;
-          const startingPrice = product.variants.find((variant) => variant.availableForSale)?.price
-            ?? product.variants[0]?.price;
-          return <option key={product.id} value={product.id}>
-            {product.title}{startingPrice && currency ? ` · ${currency} ${startingPrice}` : ""}{product.variantsTruncated ? " · first 25 variants" : ""}
-          </option>;
-        })}
-      </select>
-      {selectedProduct?.variantsTruncated && <span className="field-hint">Only the first 25 variants are imported. Review this product’s full variant list in Shopify before publishing.</span>}
-    </label>
+    <ShopifyProductPicker
+      products={shopifyProducts}
+      productId={piece.shopifyProductId}
+      variantIds={piece.shopifyVariantIds}
+      productIdField={`product-${index}-id`}
+      variantIdField={`product-${index}-variants`}
+      fieldNames={{
+        name: `product-${index}-name`,
+        price: `product-${index}-price`,
+        sizes: `product-${index}-sizes`,
+      }}
+    />
+    {error && [`product-${index}-id`, `product-${index}-variants`].includes(error.field)
+      && <p className="field-error" role="alert">{error.message}</p>}
     <div className="field-grid">{fields.map((field, position) => {
       const fieldError = error?.field === field.name ? error : null;
       const id = `field-${field.name}`;
@@ -239,7 +309,7 @@ export function Editor() {
   React.useEffect(() => {
     const stylesheet = document.createElement("link");
     stylesheet.rel = "stylesheet";
-    stylesheet.href = "/css/editor.css?v=look-scenes-1";
+    stylesheet.href = "/css/editor.css?v=shopify-variants-1";
     stylesheet.dataset.editorStyles = "true";
     document.head.append(stylesheet);
     document.title = "Storefront editor | Valmond";
@@ -641,18 +711,28 @@ export function Editor() {
               <button className="button quiet add-scene" type="submit" name="intent" value="add-scene" formNoValidate disabled={busy || selectedScenes.length >= maxLookScenes}>Add paired scene</button>
             </fieldset>
             <fieldset className="products"><legend>Shopify products</legend>
-              <p className="field-hint">Add a Shopify product ID to each piece you want to link.</p>
+              <p className="field-hint">Choose an imported Shopify product and its available variants for each runway piece.</p>
               <div className="field-grid">{selectedLook.pieces.length
                 ? selectedLook.pieces.map((piece, index) => <ProductField key={`${selectedLook.id}-${index}`} piece={piece} index={index} error={error} shopifyProducts={shopifyProducts} />)
                 : <p className="field-hint">This look has no product pieces yet.</p>}
               </div>
-              <h3>Add a product</h3><p className="field-hint">Product name, price, sizes, and Shopify product ID are required. Enter sizes separated by commas, such as XS, S, M, L, XL or EU 36, EU 37. Prices are in USD.</p>
+              <h3>Add a product</h3><p className="field-hint">Select an imported product and at least one available variant. Review the name, USD price, and sizes before adding.</p>
+              <ShopifyProductPicker
+                products={shopifyProducts}
+                productIdField="new-product-id"
+                variantIdField="new-product-variants"
+                fieldNames={{
+                  name: "new-product-name",
+                  price: "new-product-price",
+                  sizes: "new-product-sizes",
+                }}
+                required
+              />
               <div className="field-grid">
                 <label className="field"><span>Product name</span><input name="new-product-name" maxLength={100} /></label>
                 <label className="field"><span>Price (USD)</span><input name="new-product-price" inputMode="decimal" /></label>
                 <label className="field"><span>Material or details (optional)</span><input name="new-product-material" maxLength={120} /></label>
                 <label className="field"><span>Available sizes</span><input name="new-product-sizes" maxLength={600} placeholder="XS, S, M, L, XL" /></label>
-                <label className="field"><span>Shopify product ID</span><input name="new-product-id" maxLength={45} /></label>
               </div>
               {error?.field?.startsWith("new-product") && <p className="field-error" role="alert">{error.message}</p>}
               <button className="button quiet" type="submit" name="intent" value="add-product" disabled={busy}>Add product</button>

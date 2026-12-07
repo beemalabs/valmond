@@ -282,6 +282,29 @@ h2 { font-size: 1.85rem; }
 .shopify-disconnect { display: grid; gap: .35rem; }
 .shopify-disconnect .button { inline-size: 100%; background: transparent; }
 .shopify-product-picker { margin-block-end: .75rem; }
+.shopify-variant-picker {
+  display: grid;
+  min-inline-size: 0;
+  gap: .55rem;
+  margin: 0 0 .75rem;
+  padding: .7rem;
+  border: 1px solid var(--rule);
+}
+.shopify-variant-picker legend { padding-inline: .25rem; font-weight: 500; }
+.shopify-variant-picker__list {
+  display: grid;
+  max-block-size: 13rem;
+  gap: .25rem;
+  overflow: auto;
+}
+.shopify-variant-picker__list label {
+  display: flex;
+  align-items: flex-start;
+  gap: .55rem;
+  padding: .35rem;
+  font-size: .88rem;
+}
+.shopify-variant-picker__list input { margin-block-start: .2rem; accent-color: var(--action); }
 
 .editor-layout {
   display: grid;
