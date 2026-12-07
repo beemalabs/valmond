@@ -222,8 +222,8 @@ function updateProducts(look, form) {
     const sizesField = `product-${index}-sizes`;
     piece.name = productName(form.get(nameField), nameField);
     piece.material = productMaterial(form.get(materialField), materialField);
-    piece.price = productPrice(form.get(priceField), priceField);
-    piece.sizes = productSizes(form.get(sizesField), sizesField);
+    if (form.has(priceField)) piece.price = productPrice(form.get(priceField), priceField);
+    if (form.has(sizesField)) piece.sizes = productSizes(form.get(sizesField), sizesField);
     const input = form.get(productIdField);
     const productId = typeof input === "string" ? input.trim() : "";
     if (!productId) {
@@ -232,9 +232,8 @@ function updateProducts(look, form) {
       continue;
     }
     piece.shopifyProductId = normalizeShopifyProductId(productId, productIdField);
-    const variantIds = normalizeShopifyVariantIds(form.getAll(`product-${index}-variants`), `product-${index}-variants`);
-    if (variantIds.length) piece.shopifyVariantIds = variantIds;
-    else delete piece.shopifyVariantIds;
+    const variantIdsField = `product-${index}-variants`;
+    piece.shopifyVariantIds = normalizeShopifyVariantIds(form.getAll(variantIdsField), variantIdsField);
   }
 }
 
@@ -244,9 +243,7 @@ function newProduct(form) {
   const materialField = "new-product-material";
   const material = productMaterial(form.get(materialField), materialField);
   const priceField = "new-product-price";
-  const price = productPrice(form.get(priceField), priceField);
   const sizesField = "new-product-sizes";
-  const sizes = productSizes(form.get(sizesField), sizesField);
   const productIdField = "new-product-id";
   const shopifyProductId = normalizeShopifyProductId(form.get(productIdField), productIdField);
   const variantIdsField = "new-product-variants";
@@ -254,8 +251,8 @@ function newProduct(form) {
   return {
     name,
     material,
-    price,
-    sizes,
+    ...(form.has(priceField) ? { price: productPrice(form.get(priceField), priceField) } : {}),
+    ...(form.has(sizesField) ? { sizes: productSizes(form.get(sizesField), sizesField) } : {}),
     position: "mid",
     shopifyProductId,
     shopifyVariantIds,

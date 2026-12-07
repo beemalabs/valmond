@@ -3,8 +3,8 @@ import { api, lookScenes, modelSource, storefrontSlug, worldSource } from "./api
 
 const COLLECTION_PAGE_SIZE = 6;
 const MAX_ORDER_QUANTITY = 99;
-const DEFAULT_APPAREL_SIZES = ["XS", "S", "M", "L", "XL", "XXL"];
-const DEFAULT_FOOTWEAR_SIZES = Array.from({ length: 11 }, (_, index) => `EU ${index + 36}`);
+const MAX_BAG_LINES = 250;
+const moneyFormatters = new Map();
 
 function validQuantity(value) {
   const quantity = Number(value);
@@ -19,36 +19,39 @@ function normalizedQuantity(value) {
   return String(Math.min(MAX_ORDER_QUANTITY, Math.max(1, Math.trunc(quantity))));
 }
 
-function productSizes(piece) {
-  return Array.isArray(piece.sizes) && piece.sizes.length
-    ? piece.sizes
-    : piece.position === "feet" ? DEFAULT_FOOTWEAR_SIZES : DEFAULT_APPAREL_SIZES;
+function variantsFor(piece, catalog) {
+  return (piece.shopifyVariantIds ?? []).map((id) => catalog[id])
+    .filter((variant) => variant && variant.productId === piece.shopifyProductId);
 }
 
-function mergeBagQuantities(bag, additions) {
-  const next = [...bag];
-  additions.forEach((addition) => {
-    const existingIndex = next.findIndex((item) =>
-      item.productKey === addition.productKey && item.size === addition.size
-    );
-    if (existingIndex < 0) {
-      next.push(addition);
-      return;
-    }
-    next[existingIndex] = {
-      ...next[existingIndex],
-      quantity: (next[existingIndex].quantity ?? 1) + addition.quantity,
-    };
-  });
-  return next;
+function variantTitle(variant) {
+  return variant.title === "Default Title" ? "Standard" : variant.title;
 }
 
-function sizeSelectionKey(lookId, pieceIndex) {
-  return `${lookId}:${pieceIndex}`;
+function money(price, quantity = 1) {
+  if (!price) return "";
+  const { amount, currencyCode } = price;
+  if (!moneyFormatters.has(currencyCode)) {
+    moneyFormatters.set(currencyCode, new Intl.NumberFormat("en-US", { style: "currency", currency: currencyCode }));
+  }
+  return moneyFormatters.get(currencyCode).format(Number(amount) * quantity);
 }
 
-function money(value) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(value);
+function variantPriceLabel(variants) {
+  const available = variants.filter((variant) => variant.availableForSale);
+  const choices = available.length ? available : variants;
+  const cheapest = choices.reduce((lowest, variant) => !lowest || Number(variant.price.amount) < Number(lowest.price.amount)
+    ? variant : lowest, null);
+  if (!cheapest) return "";
+  const price = money(cheapest.price);
+  return choices.some((variant) => Number(variant.price.amount) !== Number(cheapest.price.amount)) ? `From ${price}` : price;
+}
+
+function subtotal(lines) {
+  const currencyCode = lines[0]?.variant?.price.currencyCode;
+  if (!currencyCode || lines.some(({ variant }) => variant?.price.currencyCode !== currencyCode)) return "";
+  const amount = lines.reduce((sum, { variant, quantity }) => sum + Number(variant.price.amount) * quantity, 0);
+  return money({ amount, currencyCode });
 }
 
 function Icon({ children, viewBox = "0 0 24 24" }) {
@@ -88,6 +91,8 @@ function QuantityControl({ value, label, onChange }) {
 
 export function Storefront({ initialSite = null, preview = false }) {
   const slug = initialSite?.slug ?? storefrontSlug(window.location.pathname);
+  const storefrontApi = `/api/storefront/${encodeURIComponent(slug)}`;
+  const variantApi = preview ? "/api/editor/preview/variants" : `${storefrontApi}/variants`;
   const [site, setSite] = React.useState(initialSite);
   const [error, setError] = React.useState("");
   const [index, setIndex] = React.useState(0);
@@ -106,7 +111,11 @@ export function Storefront({ initialSite = null, preview = false }) {
   const [activeDialog, setActiveDialog] = React.useState("");
   const [drawerMode, setDrawerMode] = React.useState("look");
   const [bag, setBag] = React.useState([]);
-  const [selectedSizes, setSelectedSizes] = React.useState({});
+  const [catalog, setCatalog] = React.useState({ variants: {}, loading: true, error: "" });
+  const [catalogRequest, setCatalogRequest] = React.useState(0);
+  const [selectedVariants, setSelectedVariants] = React.useState({});
+  const [checkoutPending, setCheckoutPending] = React.useState(false);
+  const [checkoutError, setCheckoutError] = React.useState("");
   const [productQuantities, setProductQuantities] = React.useState({});
   const [lookQuantities, setLookQuantities] = React.useState({});
   const [collectionSceneIndexes, setCollectionSceneIndexes] = React.useState({});
@@ -133,11 +142,11 @@ export function Storefront({ initialSite = null, preview = false }) {
       return undefined;
     }
     let active = true;
-    api(`/api/storefront/${encodeURIComponent(slug)}`)
+    api(storefrontApi)
       .then((value) => { if (active) setSite({ slug, draft: value }); })
       .catch((reason) => { if (active) setError(reason.message); });
     return () => { active = false; };
-  }, [initialSite, slug]);
+  }, [initialSite, slug, storefrontApi]);
 
   React.useEffect(() => {
     const dialog = activeDialog === "bag" ? bagDialog.current : searchDialog.current;
@@ -175,6 +184,22 @@ export function Storefront({ initialSite = null, preview = false }) {
   }, [newsletterMessage]);
 
   const looks = site?.draft?.looks ?? [];
+  const hasShopifyLinks = looks.some((item) => item.pieces.some((piece) =>
+    piece.shopifyProductId && piece.shopifyVariantIds?.length
+  ));
+  React.useEffect(() => {
+    if (!hasShopifyLinks) return undefined;
+    const controller = new AbortController();
+    api(variantApi, { signal: controller.signal })
+      .then(({ variants }) => {
+        if (!controller.signal.aborted) setCatalog({ variants, loading: false, error: "" });
+      })
+      .catch((reason) => {
+        if (!controller.signal.aborted) setCatalog({ variants: {}, loading: false, error: reason.message });
+      });
+    return () => controller.abort();
+  }, [hasShopifyLinks, variantApi, catalogRequest]);
+
   React.useEffect(() => {
     if (!hoveredSceneLookId || reducedMotion) return undefined;
     const activeLook = looks.find((item) => item.id === hoveredSceneLookId);
@@ -205,7 +230,7 @@ export function Storefront({ initialSite = null, preview = false }) {
   };
   const drawerSceneIndex = drawerSceneIndexFor(look);
   const drawerSceneCount = look ? lookScenes(look).length : 0;
-  const bagQuantity = bag.reduce((total, piece) => total + (piece.quantity ?? 1), 0);
+  const bagQuantity = bag.reduce((total, piece) => total + piece.quantity, 0);
   const selectLook = React.useCallback((position, direction = position > index ? 1 : -1) => {
     if (!looks[position] || position === index || transitionRef.current) return;
 
@@ -454,6 +479,7 @@ export function Storefront({ initialSite = null, preview = false }) {
   if (error) return <main className="editor-width storefront-error"><h1>Storefront unavailable</h1><p role="alert">{error}</p></main>;
   if (!site || !look) return <main className="editor-width storefront-error"><p role="status">Loading the runway…</p></main>;
 
+  const priceLabelFor = (piece) => variantPriceLabel(variantsFor(piece, catalog.variants));
   const filteredLooks = looks.map((item, itemIndex) => ({ item, itemIndex }))
     .filter(({ item }) => filter === "all" || item.gender.toLowerCase() === filter)
     .filter(({ item }) => {
@@ -464,7 +490,7 @@ export function Storefront({ initialSite = null, preview = false }) {
         item.gender,
         item.category,
         item.description,
-        ...item.pieces.flatMap((piece) => [piece.name, piece.material, piece.price, money(piece.price)]),
+        ...item.pieces.flatMap((piece) => [piece.name, piece.material, priceLabelFor(piece)]),
       ];
       return !query || searchableFields
         .join(" ").toLowerCase().includes(query);
@@ -489,7 +515,25 @@ export function Storefront({ initialSite = null, preview = false }) {
     });
   };
   const lookQuantityValue = lookQuantities[look.id] ?? "1";
-  const lookQuantity = validQuantity(lookQuantityValue) ?? 1;
+  const lookQuantity = validQuantity(lookQuantityValue);
+  const lookProducts = look.pieces.map((piece, pieceIndex) => {
+    const key = `${look.id}:${pieceIndex}`;
+    const variants = variantsFor(piece, catalog.variants);
+    const selectedId = selectedVariants[key] ?? (variants.length === 1 ? variants[0].id : null);
+    const variant = variants.find(({ id }) => id === selectedId);
+    return { piece, key, variants, variant };
+  });
+  const fullLookAvailable = lookProducts.length > 0 && lookProducts.every(({ variants }) =>
+    variants.some(({ availableForSale }) => availableForSale)
+  );
+  const canAddFullLook = fullLookAvailable && lookQuantity && lookProducts.every(({ variant }) => variant?.availableForSale);
+  const lookSubtotal = canAddFullLook ? subtotal(lookProducts.map(({ variant }) => ({ variant, quantity: lookQuantity }))) : "";
+  const bagProducts = bag.map((item) => ({ ...item, variant: catalog.variants[item.variantId] }));
+  const bagAvailable = bagProducts.length > 0 && bagProducts.every(({ variant }) => variant?.availableForSale);
+  const bagSubtotal = bagAvailable ? subtotal(bagProducts) : "";
+  const showCatalogStatus = bag.length > 0 || (drawerMode === "look" && lookProducts.some(({ piece }) =>
+    piece.shopifyProductId && piece.shopifyVariantIds?.length
+  ));
   const searchQuery = search.trim().toLowerCase();
   const searchResults = looks.flatMap((item, itemIndex) => {
     const lookFields = [item.title, item.word, item.gender, item.category, item.description];
@@ -501,13 +545,15 @@ export function Storefront({ initialSite = null, preview = false }) {
 
     if (searchQuery) {
       item.pieces.forEach((piece, pieceIndex) => {
-        const productFields = [piece.name, piece.material, piece.price, money(piece.price)];
+        const priceLabel = priceLabelFor(piece);
+        const productFields = [piece.name, piece.material, priceLabel];
         if (productFields.join(" ").toLowerCase().includes(searchQuery)) {
           results.push({
             type: "product",
             item,
             itemIndex,
             piece,
+            priceLabel,
             key: `product-${item.id}-${pieceIndex}`,
           });
         }
@@ -548,62 +594,82 @@ export function Storefront({ initialSite = null, preview = false }) {
     <h1 className="runway-copy__title">{item.title}</h1>
     <p className="runway-copy__description">{item.description}</p>
   </div>;
+  const refreshCatalog = () => {
+    if (!hasShopifyLinks || catalog.loading) return;
+    setCatalog({ variants: {}, loading: true, error: "" });
+    setCatalogRequest((request) => request + 1);
+  };
   const openLookDrawer = () => {
     setDrawerMode("look");
     setDrawerNotice("");
+    refreshCatalog();
     setActiveDialog("bag");
   };
   const openShoppingBag = () => {
     setDrawerMode("bag");
     setDrawerNotice("");
+    if (bag.length) refreshCatalog();
     setActiveDialog("bag");
   };
-  const toBagItem = (piece, size, quantity, pieceIndex) => ({
-    ...piece,
-    size,
+  const toBagItem = (piece, variant, quantity) => ({
+    name: piece.name,
+    position: piece.position,
+    variantId: variant.id,
+    variantTitle: variantTitle(variant),
     quantity,
-    productKey: sizeSelectionKey(look.id, pieceIndex),
     art: look.art,
-    modelImage: lookScenes(look)[drawerSceneIndexFor(look)]?.modelImage ?? null,
+    modelImage: lookScenes(look)[drawerSceneIndex]?.modelImage ?? null,
     lookTitle: look.title,
-    lookId: look.id,
   });
-  const addPieceToBag = (piece, pieceIndex) => {
-    const key = sizeSelectionKey(look.id, pieceIndex);
-    const size = selectedSizes[key];
-    const quantity = validQuantity(productQuantities[key] ?? "1");
-    if (!size || !quantity) return;
-    setBag((current) => mergeBagQuantities(current, [toBagItem(piece, size, quantity, pieceIndex)]));
-    setDrawerNotice(`${quantity} × ${piece.name} added to your demo bag.`);
+  const addToBag = (additions, notice) => {
+    const next = new Map(bag.map((item) => [item.variantId, item]));
+    for (const item of additions) {
+      const existing = next.get(item.variantId);
+      const quantity = (existing?.quantity ?? 0) + item.quantity;
+      if (quantity > MAX_ORDER_QUANTITY) {
+        setDrawerNotice(`You can add up to ${MAX_ORDER_QUANTITY} of each variant to your bag.`);
+        return;
+      }
+      next.set(item.variantId, { ...(existing ?? item), quantity });
+    }
+    if (next.size > MAX_BAG_LINES) {
+      setDrawerNotice(`You can add up to ${MAX_BAG_LINES} different variants to your bag.`);
+      return;
+    }
+    setBag([...next.values()]);
+    setCheckoutError("");
+    setDrawerNotice(notice);
   };
-  const removeBagItem = (itemIndex) => {
-    const piece = bag[itemIndex];
-    if (!piece) return;
-    setBag(bag.filter((_, index) => index !== itemIndex));
-    setDrawerNotice(`${piece.quantity ?? 1} × ${piece.name} removed from your demo bag.`);
+  const removeBagItem = (item) => {
+    setBag((current) => current.filter(({ variantId }) => variantId !== item.variantId));
+    setCheckoutError("");
+    setDrawerNotice(`${item.quantity} × ${item.name} removed from your bag.`);
   };
   const addLookToBag = () => {
-    const lookProducts = look.pieces.map((piece, pieceIndex) => ({
-      piece,
-      pieceIndex,
-      size: selectedSizes[sizeSelectionKey(look.id, pieceIndex)],
-    }));
-    if (lookProducts.some(({ size }) => !size)) {
-      setDrawerNotice("Choose a size for each piece before adding the full look.");
-      return;
-    }
-    const quantity = validQuantity(lookQuantityValue);
-    if (!quantity) {
-      setDrawerNotice(`Enter a quantity from 1 to ${MAX_ORDER_QUANTITY} for the full look.`);
-      return;
-    }
-    const additions = lookProducts.map(({ piece, pieceIndex, size }) =>
-      toBagItem(piece, size, quantity, pieceIndex)
+    if (!canAddFullLook || checkoutPending) return;
+    addToBag(
+      lookProducts.map(({ piece, variant }) => toBagItem(piece, variant, lookQuantity)),
+      `${lookQuantity} full look${lookQuantity === 1 ? "" : "s"} added to your bag.`,
     );
-    setBag((current) => mergeBagQuantities(current, additions));
-    setDrawerNotice(`${quantity} full look${quantity === 1 ? "" : "s"} added to your demo bag.`);
   };
-  const startCheckout = () => setDrawerNotice("Online checkout is not configured yet.");
+  const startCheckout = async () => {
+    if (!bagAvailable || preview || checkoutPending) return;
+    setCheckoutPending(true);
+    setCheckoutError("");
+    try {
+      const { checkoutUrl } = await api(`${storefrontApi}/checkout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lines: bag.map(({ variantId, quantity }) => ({ variantId, quantity })) }),
+      });
+      window.location.assign(checkoutUrl);
+    } catch (reason) {
+      setCheckoutError(reason.message);
+      if (reason.status === 409) refreshCatalog();
+    } finally {
+      setCheckoutPending(false);
+    }
+  };
   const closeDialog = () => setActiveDialog("");
   const handleSearchResult = (result) => {
     selectLook(result.itemIndex);
@@ -614,12 +680,21 @@ export function Storefront({ initialSite = null, preview = false }) {
     closeDialog();
     document.querySelector("#runway")?.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth" });
   };
-  const bagProducts = <ul className="piece-list" aria-label="Products in your bag">{bag.map((piece, itemIndex) => {
-    const quantity = piece.quantity ?? 1;
-    return <li className="piece" key={`${piece.productKey ?? piece.lookId}-${piece.name}-${piece.size}-${itemIndex}`}>
-      <span className="piece__photo" data-position={piece.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(piece, "png")}")` }} />
-      <div><h3 className="piece__title">{piece.name}</h3><p className="piece__detail">{piece.lookTitle} · Size {piece.size} · Qty {quantity}</p><p className="piece__unit-price">{money(piece.price)} each</p></div>
-      <div className="piece__purchase"><span className="piece__price">{money(piece.price * quantity)}</span><button className="piece__add" type="button" aria-label={`Remove ${quantity} ${piece.name}, size ${piece.size}, from bag`} onClick={() => removeBagItem(itemIndex)}>Remove</button></div>
+  const bagProductList = <ul className="piece-list" aria-label="Products in your bag">{bagProducts.map((item) => {
+    const { variant, quantity } = item;
+    const title = variant ? variantTitle(variant) : item.variantTitle;
+    return <li className="piece" key={item.variantId}>
+      <span className="piece__photo" data-position={item.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(item, "png")}")` }} />
+      <div>
+        <h3 className="piece__title">{item.name}</h3>
+        <p className="piece__detail">{item.lookTitle} · {title} · Qty {quantity}</p>
+        {variant && <p className="piece__unit-price">{money(variant.price)} each</p>}
+        {!catalog.loading && !catalog.error && !variant?.availableForSale && <p className="piece__detail">{variant ? "Sold out" : "Unavailable online"}</p>}
+      </div>
+      <div className="piece__purchase">
+        {variant && <span className="piece__price">{money(variant.price, quantity)}</span>}
+        <button className="piece__add" type="button" aria-label={`Remove ${quantity} ${item.name}, ${title}, from bag`} disabled={checkoutPending} onClick={() => removeBagItem(item)}>Remove</button>
+      </div>
     </li>;
   })}</ul>;
 
@@ -791,6 +866,11 @@ export function Storefront({ initialSite = null, preview = false }) {
         <button className="dialog-close" type="button" onClick={closeDialog} aria-label="Close drawer"><Icon><path d="m6 6 12 12M18 6 6 18" /></Icon></button>
       </header>
       <div className="drawer__body">
+        {showCatalogStatus && catalog.loading && <p className="bag-empty" role="status">Checking Shopify availability…</p>}
+        {showCatalogStatus && catalog.error && <div className="drawer-status">
+          <p className="bag-empty" role="alert">{catalog.error}</p>
+          <button className="piece__add" type="button" onClick={refreshCatalog}>Try again</button>
+        </div>}
         {drawerMode === "look" ? <>
           <div className="drawer__look"><button className="drawer__hero" type="button" aria-label={`Enlarge ${look.title}, scene ${drawerSceneIndex + 1}`} onClick={() => setLightboxScene({ look, sceneIndex: drawerSceneIndex })}><img className="drawer__world" src={worldSource(look, false, "jpg", drawerSceneIndex)} width="960" height="540" alt="" loading="lazy" /><img className="drawer__model" src={modelSource(look, "png", drawerSceneIndex)} alt="" loading="lazy" /></button>
             {drawerSceneCount > 1 && <div className="scene-switcher" role="group" aria-label={`${look.title} image scenes`}>
@@ -798,62 +878,68 @@ export function Storefront({ initialSite = null, preview = false }) {
               <span>Scene {drawerSceneIndex + 1} of {drawerSceneCount}</span>
               <button type="button" className="scene-switcher__button" aria-label="Next scene" onClick={() => changeDrawerScene(look, 1)}><Icon><path d="M5 12h14m-6-6 6 6-6 6" /></Icon></button>
             </div>}
-            {look.pieces.length > 0
-              ? <ul className="piece-list" aria-label="Products in this look">{look.pieces.map((piece, pieceIndex) => {
-                const sizeKey = sizeSelectionKey(look.id, pieceIndex);
-                const selectedSize = selectedSizes[sizeKey] ?? "";
-                const quantityValue = productQuantities[sizeKey] ?? "1";
+            {lookProducts.length > 0
+              ? <ul className="piece-list" aria-label="Products in this look">{lookProducts.map(({ piece, key, variants, variant }) => {
+                const quantityValue = productQuantities[key] ?? "1";
                 const quantity = validQuantity(quantityValue);
-                const bagButtonLabel = !selectedSize
-                  ? `Choose a size for ${piece.name} before adding`
-                  : quantity
-                    ? `Add ${quantity} ${piece.name}, size ${selectedSize}, to bag`
-                    : `Enter a quantity from 1 to ${MAX_ORDER_QUANTITY} for ${piece.name}`;
-                return <li className="piece" key={`${piece.name}-${pieceIndex}`}>
+                const canOrder = variants.some(({ availableForSale }) => availableForSale);
+                const canAdd = variant?.availableForSale && quantity && !checkoutPending;
+                const priceLabel = variant ? money(variant.price, quantity ?? 1) : variantPriceLabel(variants);
+                const checkingPiece = piece.shopifyVariantIds?.length && (catalog.loading || catalog.error);
+                return <li className="piece" key={key}>
                   <span className="piece__photo" data-position={piece.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(look, "png", drawerSceneIndex)}")` }} />
                   <div><h3 className="piece__title">{piece.name}</h3><p className="piece__detail">{piece.material}</p>
-                    <fieldset className="size-picker piece__size-picker">
-                      <legend>Size</legend>
-                      <div className="size-picker__options">{productSizes(piece).map((size) => <label className="size-chip" key={size}>
+                    {variants.length > 0 && <fieldset className="size-picker piece__size-picker">
+                      <legend>Variant</legend>
+                      <div className="size-picker__options">{variants.map((option) => <label className="size-chip" key={option.id}>
                         <input
                           type="radio"
-                          name={`size-${look.id}-${pieceIndex}`}
-                          value={size}
-                          checked={selectedSize === size}
-                          aria-label={`${size} for ${piece.name}`}
-                          onChange={() => setSelectedSizes((current) => ({ ...current, [sizeKey]: size }))}
+                          name={`variant-${key}`}
+                          value={option.id}
+                          checked={variant?.id === option.id}
+                          disabled={!option.availableForSale}
+                          onChange={() => setSelectedVariants((current) => ({ ...current, [key]: option.id }))}
                         />
-                        <span>{size}</span>
+                        <span>{variantTitle(option)}{option.availableForSale ? "" : " · Sold out"}</span>
                       </label>)}</div>
-                    </fieldset>
+                    </fieldset>}
+                    {!variants.length && !checkingPiece && <p className="piece__detail">Unavailable online</p>}
                   </div>
-                  <div className="piece__purchase"><span className="piece__price">{money(piece.price * (quantity ?? 1))}</span>
-                    <div className="piece__quantity"><span>Qty (1–99)</span><QuantityControl
+                  <div className="piece__purchase">
+                    {priceLabel && <span className="piece__price">{priceLabel}</span>}
+                    {canOrder && <div className="piece__quantity"><span>Qty (1–99)</span><QuantityControl
                       value={quantityValue}
                       label={`Quantity for ${piece.name}`}
-                      onChange={(value) => setProductQuantities((current) => ({ ...current, [sizeKey]: value }))}
-                    /></div>
-                    <button className="piece__add" type="button" aria-label={bagButtonLabel} disabled={!selectedSize || !quantity} onClick={() => addPieceToBag(piece, pieceIndex)}>Add</button>
+                      onChange={(value) => setProductQuantities((current) => ({ ...current, [key]: value }))}
+                    /></div>}
+                    {canOrder && <button className="piece__add" type="button" aria-label={`Add ${piece.name} to bag`} disabled={!canAdd} onClick={() => {
+                      addToBag([toBagItem(piece, variant, quantity)], `${quantity} × ${piece.name} added to your bag.`);
+                    }}>Add</button>}
                   </div>
                 </li>;
               })}</ul>
               : <p className="bag-empty" role="status">There are no products in this look yet.</p>}
-            {look.pieces.length > 0 && <p className="piece__size-hint">Choose a size for each piece to add the full look.</p>}
+            {fullLookAvailable && lookProducts.some(({ variant }) => !variant?.availableForSale) && <p className="piece__size-hint">Choose a variant for each piece to add the full look.</p>}
           </div>
-          {bag.length > 0 && <div className="drawer__bag"><p className="bag-empty">{bagQuantity} product{bagQuantity === 1 ? "" : "s"} in your bag.</p>{bagProducts}</div>}
+          {bag.length > 0 && <div className="drawer__bag"><p className="bag-empty">{bagQuantity} product{bagQuantity === 1 ? "" : "s"} in your bag.</p>{bagProductList}<button className="piece__add" type="button" onClick={openShoppingBag}>View bag</button></div>}
         </> : bag.length > 0
-          ? <div className="drawer__bag"><p className="bag-empty">{bagQuantity} product{bagQuantity === 1 ? "" : "s"} in your bag.</p>{bagProducts}</div>
+          ? <div className="drawer__bag">{bagProductList}</div>
           : <p className="bag-empty" role="status">No products in the bag yet.</p>}
       </div>
-      {((drawerMode === "look" && look.pieces.length > 0) || (drawerMode === "bag" && bag.length > 0) || drawerNotice) && <footer className="drawer__footer"><p className={`drawer-toast${drawerNotice ? " is-visible" : ""}`} role="status">{drawerNotice}</p>
-        {drawerMode === "look" && look.pieces.length > 0 && <div className="drawer-quantity"><span>Full look quantity (1–99)</span><QuantityControl
+      {((drawerMode === "look" && fullLookAvailable) || (drawerMode === "bag" && bag.length > 0) || drawerNotice) && <footer className="drawer__footer"><p className={`drawer-toast${drawerNotice ? " is-visible" : ""}`} role="status">{drawerNotice}</p>
+        {drawerMode === "look" && fullLookAvailable && <div className="drawer-quantity"><span>Full look quantity (1–99)</span><QuantityControl
           value={lookQuantityValue}
           label="Quantity for the full look"
           onChange={(value) => setLookQuantities((current) => ({ ...current, [look.id]: value }))}
         /></div>}
-        {((drawerMode === "look" && look.pieces.length > 0) || (drawerMode === "bag" && bag.length > 0)) && <div className="drawer-total"><span className="editorial-label">{drawerMode === "bag" ? "Bag total" : `Full look × ${lookQuantity}`}</span><span className="drawer-total__price">{money(drawerMode === "bag" ? bag.reduce((sum, piece) => sum + piece.price * (piece.quantity ?? 1), 0) : look.pieces.reduce((sum, piece) => sum + piece.price, 0) * lookQuantity)}</span></div>}
-        {drawerMode === "look" && look.pieces.length > 0 && <button id="add-full-look" className="drawer-buy" type="button" onClick={addLookToBag}><span>Add the full look</span><span aria-hidden="true">→</span></button>}
-        {drawerMode === "bag" && bag.length > 0 && <button className="drawer-buy drawer-buy--center" type="button" onClick={startCheckout}><span className="drawer-buy__label">Checkout</span></button>}
+        {drawerMode === "look" && lookSubtotal && <div className="drawer-total"><span className="editorial-label">Full look × {lookQuantity}</span><span className="drawer-total__price">{lookSubtotal}</span></div>}
+        {drawerMode === "look" && fullLookAvailable && <button id="add-full-look" className="drawer-buy" type="button" disabled={!canAddFullLook || checkoutPending} onClick={addLookToBag}><span>Add the full look</span><span aria-hidden="true">→</span></button>}
+        {drawerMode === "bag" && bag.length > 0 && <>
+          {bagSubtotal && <div className="drawer-total"><span className="editorial-label">Bag subtotal</span><span className="drawer-total__price">{bagSubtotal}</span></div>}
+          {checkoutError && <p className="piece__size-hint" role="alert">{checkoutError}</p>}
+          {preview && <p className="piece__size-hint">Publish your look to enable checkout.</p>}
+          <button className="drawer-buy drawer-buy--center" type="button" disabled={preview || !bagAvailable || checkoutPending} onClick={startCheckout} aria-busy={checkoutPending}><span className="drawer-buy__label">{checkoutPending ? "Opening checkout…" : "Checkout"}</span></button>
+        </>}
       </footer>}
     </dialog>
 
@@ -861,7 +947,7 @@ export function Storefront({ initialSite = null, preview = false }) {
       <div className="dialog-heading"><h2 className="dialog-title" id="search-title">Search the collection</h2><button className="dialog-close" type="button" onClick={closeDialog} aria-label="Close search"><Icon><path d="m6 6 12 12M18 6 6 18" /></Icon></button></div>
       <form className="search-form" role="search" onSubmit={(event) => event.preventDefault()}><label className="visually-hidden" htmlFor="search-query">Search the collection</label><input id="search-query" type="search" value={search} onChange={(event) => { setSearch(event.target.value); setCollectionPage(1); }} placeholder="Search looks, products, materials…" autoComplete="off" autoFocus /></form>
       {!searchResults.length && <p className="search-empty" role="status">No looks or products match this search.</p>}
-      <ul className="search-results" aria-label="Matching looks and products">{searchResults.map((result, resultIndex) => <li key={result.key}><a href="#runway" onClick={() => handleSearchResult(result)}><span className="search-results__number">{String(resultIndex + 1).padStart(2, "0")}</span><span className="search-results__content"><span className="search-results__title">{result.type === "product" ? result.piece.name : result.item.title}</span><span className="search-results__detail">{result.type === "product" ? `${result.piece.material} · ${money(result.piece.price)} · ${result.item.title}` : `${result.item.gender} · ${result.item.category}`}</span></span><span className="search-results__type">{result.type}</span></a></li>)}</ul>
+      <ul className="search-results" aria-label="Matching looks and products">{searchResults.map((result, resultIndex) => <li key={result.key}><a href="#runway" onClick={() => handleSearchResult(result)}><span className="search-results__number">{String(resultIndex + 1).padStart(2, "0")}</span><span className="search-results__content"><span className="search-results__title">{result.type === "product" ? result.piece.name : result.item.title}</span><span className="search-results__detail">{result.type === "product" ? [result.piece.material, result.priceLabel, result.item.title].filter(Boolean).join(" · ") : `${result.item.gender} · ${result.item.category}`}</span></span><span className="search-results__type">{result.type}</span></a></li>)}</ul>
     </dialog>
 
     <dialog

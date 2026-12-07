@@ -11,6 +11,7 @@ import {
   validateShopifyTokenEncryptionKey,
   verifyShopifyHmac,
 } from "../shopify.mjs";
+import { createShopifyStorefront, linkedShopifyVariants } from "../storefront/shopify.mjs";
 import { FormError, isEmail, isSlug } from "../validation.mjs";
 import { passwordMatches, sessionAge } from "../db/store.mjs";
 
@@ -69,6 +70,7 @@ export function createRequestHandler({
 }) {
   const signInAttempts = new Map();
   const shopifyTokenRefreshes = new Map();
+  const shopping = createShopifyStorefront(shopifyFetch, shopifyApiVersion);
   const cookieSuffix = `Path=/; HttpOnly; SameSite=Lax${publicOrigin?.startsWith("https:") ? "; Secure" : ""}`;
   const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
@@ -353,20 +355,15 @@ export function createRequestHandler({
     })[character]);
   }
 
-  function requireSameOrigin(req) {
+  function requireSameOrigin(req, message = "Open the editor from its own address and submit again.") {
     const localHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(req.headers.host ?? "");
     const expected = publicOrigin ?? (localHost ? `http://${req.headers.host}` : null);
     if (!expected || req.headers.origin !== expected) {
-      throw new FormError("Open the editor from its own address and submit again.", null, 403);
+      throw new FormError(message, null, 403);
     }
   }
 
-  async function readForm(req, limit) {
-    const type = req.headers["content-type"] ?? "";
-    if (!/^(application\/x-www-form-urlencoded|multipart\/form-data)(?:;|$)/i.test(type)) {
-      throw new FormError("Submit this change through the editor form.", null, 415);
-    }
-    const sizeError = new FormError("This upload is too large. Choose images up to 6 MB each.", null, 413);
+  async function readBody(req, limit, sizeError) {
     if (Number(req.headers["content-length"]) > limit) throw sizeError;
     const chunks = [];
     let size = 0;
@@ -375,10 +372,19 @@ export function createRequestHandler({
       if (size > limit) throw sizeError;
       chunks.push(chunk);
     }
+    return Buffer.concat(chunks, size);
+  }
+
+  async function readForm(req, limit) {
+    const type = req.headers["content-type"] ?? "";
+    if (!/^(application\/x-www-form-urlencoded|multipart\/form-data)(?:;|$)/i.test(type)) {
+      throw new FormError("Submit this change through the editor form.", null, 415);
+    }
+    const sizeError = new FormError("This upload is too large. Choose images up to 6 MB each.", null, 413);
     const request = new Request("http://localhost/", {
       method: "POST",
       headers: { "Content-Type": type },
-      body: Buffer.concat(chunks, size),
+      body: await readBody(req, limit, sizeError),
     });
     try {
       return await request.formData();
@@ -667,23 +673,61 @@ export function createRequestHandler({
     return redirect(res, "/editor?panel=settings&shopify=connected");
   }
 
+  async function shopifyVariants(req, res, slug, content) {
+    const links = linkedShopifyVariants(content);
+    const connection = links.size ? await store.shopifyConnection(slug) : null;
+    const domain = normalizeShopifyDomain(connection?.shop_domain);
+    const variants = domain ? await shopping.variants(domain, links) : {};
+    return sendJson(req, res, 200, { variants });
+  }
+
+  async function shopifyCheckout(req, res, slug, content) {
+    requireSameOrigin(req, "Open the storefront to start checkout.");
+    if (!/^application\/json(?:;|$)/i.test(req.headers["content-type"] ?? "")) {
+      throw new FormError("Submit your bag from the storefront.", null, 415);
+    }
+    const bytes = await readBody(req, 32 * 1024, new FormError("Your bag request is too large.", null, 413));
+    let body;
+    try {
+      body = JSON.parse(bytes.toString("utf8"));
+    } catch {
+      throw new FormError("Your bag could not be read. Try again.", null, 400);
+    }
+
+    const connection = await store.shopifyConnection(slug);
+    const domain = normalizeShopifyDomain(connection?.shop_domain);
+    if (!domain) throw new FormError("Online checkout is currently unavailable.", null, 409);
+    return sendJson(req, res, 200, await shopping.checkout(domain, linkedShopifyVariants(content), body));
+  }
+
   async function apiRoute(req, res, url) {
     const { pathname } = url;
     if (req.method === "GET" && pathname === "/api/shopify/callback") {
       return completeShopifyConnection(req, res, url);
     }
-    const storefront = /^\/api\/storefront\/([a-z0-9-]+)\/?$/.exec(pathname);
-    if (req.method === "GET" && storefront) {
-      const content = await store.published(storefront[1]);
-      if (!isSlug(storefront[1]) || !content) {
-        return sendJson(req, res, 404, { error: { message: "This storefront is unavailable." } });
+    const storefront = /^\/api\/storefront\/([a-z0-9-]+)(?:\/(variants|checkout))?\/?$/.exec(pathname);
+    if (storefront) {
+      const [, slug, action] = storefront;
+      const checkout = req.method === "POST" && action === "checkout";
+      if (checkout || (req.method === "GET" && action !== "checkout")) {
+        const content = isSlug(slug) ? await store.published(slug) : null;
+        if (!content) return sendJson(req, res, 404, { error: { message: "This storefront is unavailable." } });
+        const snapshot = JSON.parse(content);
+        if (checkout) return shopifyCheckout(req, res, slug, snapshot);
+        if (action === "variants") return shopifyVariants(req, res, slug, snapshot);
+        return sendJson(req, res, 200, snapshot, { cache: "public, no-cache" });
       }
-      return sendJson(req, res, 200, JSON.parse(content), { cache: "public, no-cache" });
     }
     if (req.method === "GET" && pathname === "/api/editor/session") {
       const slug = await store.sessionSite(sessionToken(req));
       if (!slug) return sendJson(req, res, 401, { error: { message: "Sign in to continue." } });
       return sendJson(req, res, 200, editorSnapshot(await store.site(slug)));
+    }
+    if (req.method === "GET" && pathname === "/api/editor/preview/variants") {
+      const slug = await store.sessionSite(sessionToken(req));
+      if (!slug) return sendJson(req, res, 401, { error: { message: "Sign in to continue." } });
+      const site = await store.site(slug);
+      return shopifyVariants(req, res, slug, JSON.parse(site.draft));
     }
     if (req.method === "GET" && pathname === "/api/editor/shopify/status") {
       const slug = await store.sessionSite(sessionToken(req));

@@ -1499,9 +1499,11 @@ html:not(.js) :is(.collection-filters, .house-marquee__toggle, .shop-button, .he
   transition: background-color .2s ease, color .2s ease, border-color .2s ease;
 }
 
-.size-chip:hover span { border-color: var(--carbon); }
+.size-chip:hover :enabled + span { border-color: var(--carbon); }
 .size-chip :checked + span { border-color: var(--carbon); background: var(--carbon); color: var(--cream); }
 .size-chip :focus-visible + span { outline: 1px solid var(--carbon); outline-offset: 3px; }
+.size-chip :disabled { cursor: not-allowed; }
+.size-chip :disabled + span { border-color: var(--paper-rule); color: var(--paper-ink-muted); background: transparent; }
 
 .piece-list { margin: 0; padding: 0; border-top: 1px solid var(--paper-rule); list-style: none; }
 .piece-list:empty { border: 0; }
@@ -1582,6 +1584,7 @@ html:not(.js) :is(.collection-filters, .house-marquee__toggle, .shop-button, .he
 .piece__add:disabled { opacity: .45; cursor: not-allowed; }
 
 .bag-empty { margin: 1.3rem 0 0; color: var(--paper-ink-muted); }
+.drawer-status > button, .drawer__bag > button { margin-top: .65rem; }
 
 .drawer__footer {
   position: sticky;
@@ -1632,9 +1635,10 @@ html:not(.js) :is(.collection-filters, .house-marquee__toggle, .shop-button, .he
   white-space: nowrap;
 }
 .drawer-buy[hidden] { display: none; }
+.drawer-buy:disabled { opacity: .45; cursor: not-allowed; }
 
 @media (hover: hover) {
-  .drawer-buy:hover { color: var(--carbon); background: var(--paper); }
+  .drawer-buy:not(:disabled):hover { color: var(--carbon); background: var(--paper); }
 }
 
 .drawer-toast {
