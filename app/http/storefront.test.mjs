@@ -23,7 +23,13 @@ test("storefront uses live Shopify variants and only checks out the published se
   const sessionToken = "a".repeat(64);
   const checkoutUrl = "https://shop.atelier.example/checkouts/cn/example?key=checkout-key";
   const variants = new Map([
-    [blue, { title: "Blue / Small", availableForSale: true, price: { amount: "75.50", currencyCode: "EUR" }, product }],
+    [blue, {
+      title: "Blue / S",
+      availableForSale: true,
+      price: { amount: "75.50", currencyCode: "EUR" },
+      selectedOptions: [{ name: "Color", value: "Blue" }, { name: "Size", value: "S" }],
+      product,
+    }],
     [black, { title: "Black / Small", availableForSale: true, price: { amount: "82.00", currencyCode: "EUR" }, product }],
     [soldOut, { title: "White / Small", availableForSale: false, price: { amount: "80.00", currencyCode: "EUR" }, product }],
     [draftOnly, { title: "Grey / Small", availableForSale: true, price: { amount: "84.00", currencyCode: "EUR" }, product }],
@@ -49,6 +55,7 @@ test("storefront uses live Shopify variants and only checks out the published se
       }, { status: 400 });
       if (operationName === "ValmondVariants") {
         assert.match(query, /query ValmondVariants/);
+        assert.match(query, /selectedOptions\s*\{\s*name\s+value\s*\}/);
         return Response.json({ data: {
           nodes: variables.ids.map((id) => variants.has(id) ? { id, ...variants.get(id) } : null),
         } });
@@ -87,9 +94,10 @@ test("storefront uses live Shopify variants and only checks out the published se
   assert.deepEqual(live[blue], {
     id: blue,
     productId: product.id,
-    title: "Blue / Small",
+    title: "Blue / S",
     availableForSale: true,
     price: { amount: "75.50", currencyCode: "EUR" },
+    options: [{ name: "Color", value: "Blue" }, { name: "Size", value: "S" }],
   });
   assert.equal(live[soldOut].availableForSale, false);
   variants.get(blue).price.amount = "76.50";

@@ -10,6 +10,7 @@ const variantsQuery = `
         id
         title
         availableForSale
+        selectedOptions { name value }
         price { amount currencyCode }
         product { id }
       }
@@ -136,8 +137,8 @@ export function createShopifyStorefront(shopifyFetch, apiVersion) {
         for (const variant of data.nodes) {
           const productId = variant?.product?.id;
           if (!links.get(variant?.id)?.has(productId)) continue;
-          const { id, title, availableForSale, price } = variant;
-          variants[id] = { id, productId, title, availableForSale, price };
+          const { id, title, availableForSale, price, selectedOptions } = variant;
+          variants[id] = { id, productId, title, availableForSale, price, options: selectedOptions ?? [] };
         }
       }
       return variants;

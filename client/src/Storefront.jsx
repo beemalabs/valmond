@@ -24,8 +24,20 @@ function variantsFor(piece, catalog) {
     .filter((variant) => variant && variant.productId === piece.shopifyProductId);
 }
 
-function variantTitle(variant) {
-  return variant.title === "Default Title" ? "Standard" : variant.title;
+function sizeOption(variant) {
+  return variant.options?.find(({ name }) => name.trim().toLowerCase() === "size");
+}
+
+function variantLabel(variant) {
+  const size = sizeOption(variant);
+  if (!size) return variant.title === "Default Title" ? "" : variant.title;
+  const otherValues = variant.options.filter((option) => option !== size).map(({ value }) => value);
+  return [size.value, ...otherValues].join(" / ");
+}
+
+function variantDescription(variant) {
+  const label = variantLabel(variant);
+  return sizeOption(variant) ? `Size ${label}` : label;
 }
 
 function money(price, quantity = 1) {
@@ -519,8 +531,7 @@ export function Storefront({ initialSite = null, preview = false }) {
   const lookProducts = look.pieces.map((piece, pieceIndex) => {
     const key = `${look.id}:${pieceIndex}`;
     const variants = variantsFor(piece, catalog.variants);
-    const selectedId = selectedVariants[key] ?? (variants.length === 1 ? variants[0].id : null);
-    const variant = variants.find(({ id }) => id === selectedId);
+    const variant = variants.length === 1 ? variants[0] : variants.find(({ id }) => id === selectedVariants[key]);
     return { piece, key, variants, variant };
   });
   const fullLookAvailable = lookProducts.length > 0 && lookProducts.every(({ variants }) =>
@@ -615,7 +626,7 @@ export function Storefront({ initialSite = null, preview = false }) {
     name: piece.name,
     position: piece.position,
     variantId: variant.id,
-    variantTitle: variantTitle(variant),
+    variantDescription: variantDescription(variant),
     quantity,
     art: look.art,
     modelImage: lookScenes(look)[drawerSceneIndex]?.modelImage ?? null,
@@ -682,18 +693,19 @@ export function Storefront({ initialSite = null, preview = false }) {
   };
   const bagProductList = <ul className="piece-list" aria-label="Products in your bag">{bagProducts.map((item) => {
     const { variant, quantity } = item;
-    const title = variant ? variantTitle(variant) : item.variantTitle;
+    const description = variant ? variantDescription(variant) : item.variantDescription;
+    const details = [item.lookTitle, description, `Qty ${quantity}`].filter(Boolean).join(" · ");
     return <li className="piece" key={item.variantId}>
       <span className="piece__photo" data-position={item.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(item, "png")}")` }} />
       <div>
         <h3 className="piece__title">{item.name}</h3>
-        <p className="piece__detail">{item.lookTitle} · {title} · Qty {quantity}</p>
+        <p className="piece__detail">{details}</p>
         {variant && <p className="piece__unit-price">{money(variant.price)} each</p>}
         {!catalog.loading && !catalog.error && !variant?.availableForSale && <p className="piece__detail">{variant ? "Sold out" : "Unavailable online"}</p>}
       </div>
       <div className="piece__purchase">
         {variant && <span className="piece__price">{money(variant.price, quantity)}</span>}
-        <button className="piece__add" type="button" aria-label={`Remove ${quantity} ${item.name}, ${title}, from bag`} disabled={checkoutPending} onClick={() => removeBagItem(item)}>Remove</button>
+        <button className="piece__add" type="button" aria-label={`Remove ${quantity} ${item.name}${description ? `, ${description},` : ""} from bag`} disabled={checkoutPending} onClick={() => removeBagItem(item)}>Remove</button>
       </div>
     </li>;
   })}</ul>;
@@ -886,12 +898,14 @@ export function Storefront({ initialSite = null, preview = false }) {
                 const canAdd = variant?.availableForSale && quantity && !checkoutPending;
                 const priceLabel = variant ? money(variant.price, quantity ?? 1) : variantPriceLabel(variants);
                 const checkingPiece = piece.shopifyVariantIds?.length && (catalog.loading || catalog.error);
+                const choices = variants.map((option) => ({ option, label: variantLabel(option) })).filter(({ label }) => label);
+                const hasSizes = choices.every(({ option }) => sizeOption(option));
                 return <li className="piece" key={key}>
                   <span className="piece__photo" data-position={piece.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(look, "png", drawerSceneIndex)}")` }} />
                   <div><h3 className="piece__title">{piece.name}</h3><p className="piece__detail">{piece.material}</p>
-                    {variants.length > 0 && <fieldset className="size-picker piece__size-picker">
-                      <legend>Variant</legend>
-                      <div className="size-picker__options">{variants.map((option) => <label className="size-chip" key={option.id}>
+                    {choices.length > 0 && <fieldset className="size-picker piece__size-picker">
+                      <legend>{hasSizes ? "Size" : "Options"}</legend>
+                      <div className="size-picker__options">{choices.map(({ option, label }) => <label className="size-chip" key={option.id}>
                         <input
                           type="radio"
                           name={`variant-${key}`}
@@ -900,9 +914,10 @@ export function Storefront({ initialSite = null, preview = false }) {
                           disabled={!option.availableForSale}
                           onChange={() => setSelectedVariants((current) => ({ ...current, [key]: option.id }))}
                         />
-                        <span>{variantTitle(option)}{option.availableForSale ? "" : " · Sold out"}</span>
+                        <span>{label}{option.availableForSale ? "" : " · Sold out"}</span>
                       </label>)}</div>
                     </fieldset>}
+                    {variants.length > 0 && !choices.length && !canOrder && <p className="piece__detail">Sold out</p>}
                     {!variants.length && !checkingPiece && <p className="piece__detail">Unavailable online</p>}
                   </div>
                   <div className="piece__purchase">
@@ -919,7 +934,7 @@ export function Storefront({ initialSite = null, preview = false }) {
                 </li>;
               })}</ul>
               : <p className="bag-empty" role="status">There are no products in this look yet.</p>}
-            {fullLookAvailable && lookProducts.some(({ variant }) => !variant?.availableForSale) && <p className="piece__size-hint">Choose a variant for each piece to add the full look.</p>}
+            {fullLookAvailable && lookProducts.some(({ variant }) => !variant?.availableForSale) && <p className="piece__size-hint">Choose an option for each piece to add the full look.</p>}
           </div>
           {bag.length > 0 && <div className="drawer__bag"><p className="bag-empty">{bagQuantity} product{bagQuantity === 1 ? "" : "s"} in your bag.</p>{bagProductList}<button className="piece__add" type="button" onClick={openShoppingBag}>View bag</button></div>}
         </> : bag.length > 0
