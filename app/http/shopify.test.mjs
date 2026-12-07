@@ -43,7 +43,7 @@ test("Shopify OAuth refreshes expiring tokens and imports a paginated product ca
               id: "gid://shopify/ProductVariant/987",
               title: "Default Title",
               availableForSale: false,
-              price: { amount: "120.00", currencyCode: "USD" },
+              price: "120.00",
               selectedOptions: [],
             }],
             pageInfo: { hasNextPage: false },
@@ -60,7 +60,7 @@ test("Shopify OAuth refreshes expiring tokens and imports a paginated product ca
               id: "gid://shopify/ProductVariant/456",
               title: "Small",
               availableForSale: true,
-              price: { amount: "89.00", currencyCode: "USD" },
+              price: "89.00",
               selectedOptions: [{ name: "Size", value: "S" }],
             }],
             pageInfo: { hasNextPage: false },
@@ -68,6 +68,7 @@ test("Shopify OAuth refreshes expiring tokens and imports a paginated product ca
         };
         return new Response(JSON.stringify({
           data: {
+            shop: { currencyCode: "USD" },
             products: {
               nodes: [product],
               pageInfo: { hasNextPage: !secondPage, endCursor: secondPage ? null : "products-cursor" },
@@ -222,6 +223,9 @@ test("Shopify OAuth refreshes expiring tokens and imports a paginated product ca
   assert.equal(decryptShopifyToken(store.shopifyConnection("valmond").refresh_token, encryptionKey), "shopify-rotated-refresh-token");
   assert.equal(graphqlRequests.length, 2);
   assert.equal(graphqlRequests[0].url, "https://atelier.myshopify.com/admin/api/2026-10/graphql.json");
+  const firstProductQuery = JSON.parse(graphqlRequests[0].options.body).query;
+  assert.match(firstProductQuery, /price\s*\n/);
+  assert.doesNotMatch(firstProductQuery, /price\s*\{/);
   assert.equal(JSON.parse(graphqlRequests[1].options.body).variables.after, "products-cursor");
   assert.equal(graphqlRequests[0].options.headers["X-Shopify-Access-Token"], "shopify-refreshed-access-token");
   assert.deepEqual(store.shopifyProducts("valmond"), imported.products);

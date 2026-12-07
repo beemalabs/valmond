@@ -33,6 +33,7 @@ const shopifyVariantPageSize = 25;
 const shopifyProductPageLimit = 50;
 const shopifyProductsQuery = `
   query ValmondProducts($after: String) {
+    shop { currencyCode }
     products(first: ${shopifyProductPageSize}, after: $after, query: "status:active", sortKey: TITLE) {
       nodes {
         id
@@ -46,7 +47,7 @@ const shopifyProductsQuery = `
             id
             title
             availableForSale
-            price { amount currencyCode }
+            price
             selectedOptions { name value }
           }
           pageInfo { hasNextPage }
@@ -277,7 +278,8 @@ export function createRequestHandler({
     for (let page = 0; page < shopifyProductPageLimit && hasMore; page += 1) {
       const { data, cost } = await shopifyGraphql(slug, shopifyProductsQuery, { after });
       const result = data?.products;
-      if (!Array.isArray(result?.nodes) || typeof result.pageInfo?.hasNextPage !== "boolean") {
+      if (!Array.isArray(result?.nodes) || typeof result.pageInfo?.hasNextPage !== "boolean"
+        || typeof data?.shop?.currencyCode !== "string") {
         throw shopifyApiError(502, "Shopify returned an unexpected product response.");
       }
       for (const product of result.nodes) {
@@ -294,12 +296,12 @@ export function createRequestHandler({
           imageUrl: typeof product.featuredImage?.url === "string" ? product.featuredImage.url : null,
           variantsTruncated: product.variants.pageInfo?.hasNextPage === true,
           variants: product.variants.nodes.filter((variant) => typeof variant.id === "string"
-            && typeof variant.title === "string" && typeof variant.price?.amount === "string")
+            && typeof variant.title === "string" && typeof variant.price === "string")
             .map((variant) => ({
               id: variant.id,
               title: variant.title,
-              price: variant.price.amount,
-              currencyCode: variant.price.currencyCode,
+              price: variant.price,
+              currencyCode: data.shop.currencyCode,
               availableForSale: Boolean(variant.availableForSale),
               options: Array.isArray(variant.selectedOptions)
                 ? variant.selectedOptions.map(({ name, value }) => ({ name, value }))
