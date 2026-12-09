@@ -72,7 +72,7 @@ export function createRequestHandler({
   const shopifyTokenRefreshes = new Map();
   const shopping = createShopifyStorefront(shopifyFetch, shopifyApiVersion);
   const cookieSuffix = `Path=/; HttpOnly; SameSite=Lax${publicOrigin?.startsWith("https:") ? "; Secure" : ""}`;
-  const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+  const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.shopify.com https://*.myshopify.com/cdn/shop/; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
   function sessionToken(req) {
     return /(?:^|;\s*)valmond_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie ?? "")?.[1];
@@ -411,10 +411,20 @@ export function createRequestHandler({
     return true;
   }
 
-  function editorSnapshot(site) {
+  async function withProductImages(slug, content) {
+    const pieces = content.looks.flatMap((look) => look.pieces.filter((piece) => piece.shopifyProductId));
+    if (!pieces.length) return content;
+    const ids = [...new Set(pieces.map((piece) => piece.shopifyProductId))];
+    const rows = await store.shopifyProductImages(slug, ids);
+    const images = new Map(rows.map(({ id, imageUrl }) => [id, imageUrl]));
+    for (const piece of pieces) piece.imageUrl = images.get(piece.shopifyProductId) ?? null;
+    return content;
+  }
+
+  async function editorSnapshot(site) {
     return {
       slug: site.slug,
-      draft: JSON.parse(site.draft),
+      draft: await withProductImages(site.slug, JSON.parse(site.draft)),
       draft_version: site.draft_version,
       published: Boolean(site.published),
       published_version: site.published_version,
@@ -523,7 +533,7 @@ export function createRequestHandler({
     else if (intent === "add-look") selectedPanel = draft.looks.at(-1).id;
     else if (intent === "delete-look") selectedPanel = draft.looks[Math.min(deletedIndex, draft.looks.length - 1)].id;
     return sendJson(req, res, 200, {
-      ...editorSnapshot(savedSite),
+      ...await editorSnapshot(savedSite),
       selectedPanel,
       notice: intent,
     });
@@ -715,13 +725,14 @@ export function createRequestHandler({
         const snapshot = JSON.parse(content);
         if (checkout) return shopifyCheckout(req, res, slug, snapshot);
         if (action === "variants") return shopifyVariants(req, res, slug, snapshot);
-        return sendJson(req, res, 200, snapshot, { cache: "public, no-cache" });
+        return sendJson(req, res, 200, await withProductImages(slug, snapshot), { cache: "public, no-cache" });
       }
     }
     if (req.method === "GET" && pathname === "/api/editor/session") {
       const slug = await store.sessionSite(sessionToken(req));
       if (!slug) return sendJson(req, res, 401, { error: { message: "Sign in to continue." } });
-      return sendJson(req, res, 200, editorSnapshot(await store.site(slug)));
+      const site = await store.site(slug);
+      return sendJson(req, res, 200, await editorSnapshot(site));
     }
     if (req.method === "GET" && pathname === "/api/editor/preview/variants") {
       const slug = await store.sessionSite(sessionToken(req));

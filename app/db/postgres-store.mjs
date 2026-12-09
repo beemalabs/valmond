@@ -240,6 +240,7 @@ export async function openPostgresStore(connectionString) {
       try {
         await client.query("BEGIN");
         await client.query("DELETE FROM shopify_oauth_states WHERE site_slug = $1", [slug]);
+        await client.query("DELETE FROM shopify_products WHERE site_slug = $1", [slug]);
         await client.query("DELETE FROM shopify_connections WHERE site_slug = $1", [slug]);
         await client.query("COMMIT");
       } catch (error) {
@@ -248,6 +249,15 @@ export async function openPostgresStore(connectionString) {
       } finally {
         client.release();
       }
+    },
+    async shopifyProductImages(slug, productIds) {
+      const { rows } = await pool.query(
+        `SELECT product_id AS id, image_url AS "imageUrl" FROM shopify_products
+         JOIN shopify_connections USING (site_slug)
+         WHERE site_slug = $1 AND product_id = ANY($2::text[]) AND image_url IS NOT NULL`,
+        [slug, productIds],
+      );
+      return rows;
     },
     async shopifyProducts(slug) {
       const { rows } = await pool.query(

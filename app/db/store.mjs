@@ -65,6 +65,11 @@ export function openStore(directory) {
   const deleteShopifyConnection = db.prepare("DELETE FROM shopify_connections WHERE site_slug = ?");
   const deleteShopifyStatesForSite = db.prepare("DELETE FROM shopify_oauth_states WHERE site_slug = ?");
   const listShopifyProducts = db.prepare("SELECT * FROM shopify_products WHERE site_slug = ? ORDER BY title COLLATE NOCASE");
+  const findShopifyProductImages = db.prepare(`
+    SELECT product_id AS id, image_url AS imageUrl FROM shopify_products
+    JOIN shopify_connections USING (site_slug)
+    WHERE site_slug = ? AND product_id IN (SELECT value FROM json_each(?)) AND image_url IS NOT NULL
+  `);
   const deleteShopifyProducts = db.prepare("DELETE FROM shopify_products WHERE site_slug = ?");
   const insertShopifyProduct = db.prepare(`
     INSERT INTO shopify_products (
@@ -208,6 +213,10 @@ export function openStore(directory) {
         db.exec("ROLLBACK");
         throw error;
       }
+    },
+
+    shopifyProductImages(slug, productIds) {
+      return findShopifyProductImages.all(slug, JSON.stringify(productIds));
     },
 
     shopifyProducts(slug) {

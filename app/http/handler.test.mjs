@@ -30,7 +30,7 @@ test("editor JSON API authenticates, publishes drafts, and exposes published sto
 
   const editorPage = await request("/editor");
   assert.equal(editorPage.status, 200);
-  assert.match(editorPage.headers.get("content-security-policy"), /img-src 'self' data: blob:;/);
+  assert.match(editorPage.headers.get("content-security-policy"), /img-src 'self' data: blob: https:\/\/cdn\.shopify\.com https:\/\/\*\.myshopify\.com\/cdn\/shop\/;/);
 
   const stylesheet = await request("/css/style.css?v=checkout-center-1");
   assert.equal(stylesheet.status, 200);

@@ -70,6 +70,14 @@ function Icon({ children, viewBox = "0 0 24 24" }) {
   return <svg className="icon" viewBox={viewBox} aria-hidden="true">{children}</svg>;
 }
 
+function PiecePhoto({ imageUrl, position, modelUrl }) {
+  const [failedUrl, setFailedUrl] = React.useState(null);
+  if (imageUrl && imageUrl !== failedUrl) {
+    return <img className="piece__photo" src={imageUrl} alt="" loading="lazy" onError={() => setFailedUrl(imageUrl)} />;
+  }
+  return <span className="piece__photo" data-position={position} aria-hidden="true" style={{ backgroundImage: `url("${modelUrl}")` }} />;
+}
+
 function QuantityControl({ value, label, onChange }) {
   const quantity = Number(normalizedQuantity(value));
   const setQuantity = (nextQuantity) => onChange(String(nextQuantity));
@@ -625,6 +633,7 @@ export function Storefront({ initialSite = null, preview = false }) {
   const toBagItem = (piece, variant, quantity) => ({
     name: piece.name,
     position: piece.position,
+    imageUrl: piece.imageUrl,
     variantId: variant.id,
     variantDescription: variantDescription(variant),
     quantity,
@@ -696,7 +705,7 @@ export function Storefront({ initialSite = null, preview = false }) {
     const description = variant ? variantDescription(variant) : item.variantDescription;
     const details = [item.lookTitle, description, `Qty ${quantity}`].filter(Boolean).join(" · ");
     return <li className="piece" key={item.variantId}>
-      <span className="piece__photo" data-position={item.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(item, "png")}")` }} />
+      <PiecePhoto imageUrl={item.imageUrl} position={item.position} modelUrl={modelSource(item, "png")} />
       <div>
         <h3 className="piece__title">{item.name}</h3>
         <p className="piece__detail">{details}</p>
@@ -901,7 +910,7 @@ export function Storefront({ initialSite = null, preview = false }) {
                 const choices = variants.map((option) => ({ option, label: variantLabel(option) })).filter(({ label }) => label);
                 const hasSizes = choices.every(({ option }) => sizeOption(option));
                 return <li className="piece" key={key}>
-                  <span className="piece__photo" data-position={piece.position} aria-hidden="true" style={{ backgroundImage: `url("${modelSource(look, "png", drawerSceneIndex)}")` }} />
+                  <PiecePhoto imageUrl={piece.imageUrl} position={piece.position} modelUrl={modelSource(look, "png", drawerSceneIndex)} />
                   <div><h3 className="piece__title">{piece.name}</h3><p className="piece__detail">{piece.material}</p>
                     {choices.length > 0 && <fieldset className="size-picker piece__size-picker">
                       <legend>{hasSizes ? "Size" : "Options"}</legend>

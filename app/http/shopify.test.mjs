@@ -233,6 +233,21 @@ test("Shopify OAuth refreshes expiring tokens and imports a paginated product ca
   const products = await request("/api/editor/shopify/products", { headers: { Cookie: cookie } });
   assert.deepEqual((await products.json()).products, imported.products);
 
+  const site = store.site("valmond");
+  const draft = JSON.parse(site.draft);
+  const [trouser, shirt] = imported.products;
+  draft.looks[0].pieces[0].shopifyProductId = shirt.id;
+  draft.looks[0].pieces[1].shopifyProductId = trouser.id;
+  store.save("valmond", site.draft_version, draft, [], false);
+
+  const preview = await request("/api/editor/session", { headers: { Cookie: cookie } }).then((response) => response.json());
+  assert.equal(preview.draft.looks[0].pieces[0].imageUrl, shirt.imageUrl);
+  assert.equal(preview.draft.looks[0].pieces[1].imageUrl, null);
+  const storefront = () => request("/api/storefront/valmond").then((response) => response.json());
+  assert.equal((await storefront()).looks[0].pieces[0].imageUrl, undefined);
+  store.save("valmond", store.site("valmond").draft_version, draft, [], true);
+  assert.equal((await storefront()).looks[0].pieces[0].imageUrl, shirt.imageUrl);
+
   await store.createShopifyOAuthState(
     "pending-state-hash",
     "valmond",
@@ -250,6 +265,7 @@ test("Shopify OAuth refreshes expiring tokens and imports a paginated product ca
   assert.equal(disconnect.headers.get("location"), "/editor?panel=settings&shopify=disconnected");
   assert.equal(store.shopifyConnection("valmond"), undefined);
   assert.deepEqual(store.shopifyProducts("valmond"), []);
+  assert.equal((await storefront()).looks[0].pieces[0].imageUrl, null);
   assert.equal(await store.consumeShopifyOAuthState("pending-state-hash", "session-hash"), undefined);
 
   const disconnectedStatus = await request("/api/editor/shopify/status", { headers: { Cookie: cookie } });
