@@ -79,8 +79,9 @@ function Field({ field, value, error, required = true }) {
 }
 
 function ShopifyProductPicker({
-  products, productId, variantIds, productIdField, variantIdField, productNameField,
+  products, productId, variantIds, productIdField, variantIdField, productNameField, searchable = false,
 }) {
+  const [search, setSearch] = React.useState("");
   const [selectedProductId, setSelectedProductId] = React.useState(productId ?? "");
   const [selectedVariantIds, setSelectedVariantIds] = React.useState(variantIds ?? []);
   const initializedProduct = React.useRef("");
@@ -115,7 +116,16 @@ function ShopifyProductPicker({
   const displayedVariantIds = new Set((selectedProduct?.variants ?? []).map((variant) => variant.id));
   const retainedVariantIds = selectedVariantIds.filter((id) => !displayedVariantIds.has(id)
     || selectedProduct?.variants.some((variant) => variant.id === id && !variant.availableForSale));
-  const productOptions = products.map((product) => {
+  const searchQuery = search.trim().toLowerCase();
+  const matchingProducts = searchQuery
+    ? products.filter(({ title, handle }) => title.toLowerCase().includes(searchQuery)
+      || (handle ?? "").toLowerCase().includes(searchQuery))
+    : products;
+  const listedProducts = selectedProduct && !matchingProducts.includes(selectedProduct)
+    ? [selectedProduct, ...matchingProducts]
+    : matchingProducts;
+  const matchCount = matchingProducts.length;
+  const productOptions = listedProducts.map((product) => {
     const currency = product.variants[0]?.currencyCode;
     const startingPrice = product.variants.find((variant) => variant.availableForSale)?.price
       ?? product.variants[0]?.price;
@@ -124,6 +134,23 @@ function ShopifyProductPicker({
     </option>;
   });
   return <>
+    {searchable && products.length > 0 && <div className="field shopify-product-picker">
+      <label htmlFor={`${productIdField}-search`}>Search Shopify products</label>
+      <input
+        id={`${productIdField}-search`}
+        type="search"
+        value={search}
+        autoComplete="off"
+        aria-controls={productIdField}
+        onChange={(event) => setSearch(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
+        }}
+      />
+      <span className="field-hint" role="status">
+        {searchQuery && (matchCount ? `${matchCount} matching product${matchCount === 1 ? "" : "s"}` : "No products match your search.")}
+      </span>
+    </div>}
     <label className="field shopify-product-picker">
       <span>Choose an imported Shopify product</span>
       <select id={productIdField} name={productIdField} value={selectedProductId} onChange={chooseProduct}>
@@ -682,6 +709,7 @@ export function Editor() {
               <h3>Add a product</h3><p className="field-hint">Select an imported product and at least one available variant. You can edit its display name before adding.</p>
               <ShopifyProductPicker
                 products={shopifyProducts}
+                searchable
                 productIdField="new-product-id"
                 variantIdField="new-product-variants"
                 productNameField="new-product-name"
