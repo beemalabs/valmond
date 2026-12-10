@@ -200,7 +200,7 @@ function ShopifyProductDropdown({ products, field, selectedProduct, value, onSel
 }
 
 function ShopifyProductPicker({
-  products, productId, variantIds, productIdField, variantIdField, productNameField, searchable = false,
+  products, productId, variantIds, productIdField, variantIdField, productNameField,
 }) {
   const [selectedProductId, setSelectedProductId] = React.useState(productId ?? "");
   const [selectedVariantIds, setSelectedVariantIds] = React.useState(variantIds ?? []);
@@ -239,7 +239,7 @@ function ShopifyProductPicker({
   return <>
     <div className="field shopify-product-picker">
       <label id={`${productIdField}-label`} htmlFor={productIdField}>Choose an imported Shopify product</label>
-      {searchable && products.length > 0
+      {products.length > 0
         ? <ShopifyProductDropdown
           products={products}
           field={productIdField}
@@ -250,9 +250,8 @@ function ShopifyProductPicker({
         : <select id={productIdField} name={productIdField} value={selectedProductId} onChange={(event) => {
           chooseProduct(event.currentTarget.value, event.currentTarget.form);
         }}>
-          <option value="">{products.length ? "Select a product…" : "Sync products from Shopify first"}</option>
+          <option value="">Sync products from Shopify first</option>
           {selectedProductId && !selectedProduct && <option value={selectedProductId}>Previously linked product (not in imported catalog)</option>}
-          {products.map((product) => <option key={product.id} value={product.id}>{shopifyProductLabel(product)}</option>)}
         </select>}
     </div>
     {selectedProduct ? <fieldset className="shopify-variant-picker">
@@ -805,7 +804,6 @@ export function Editor() {
               <h3>Add a product</h3><p className="field-hint">Select an imported product and at least one available variant. You can edit its display name before adding.</p>
               <ShopifyProductPicker
                 products={shopifyProducts}
-                searchable
                 productIdField="new-product-id"
                 variantIdField="new-product-variants"
                 productNameField="new-product-name"
