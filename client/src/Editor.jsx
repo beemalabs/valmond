@@ -78,10 +78,130 @@ function Field({ field, value, error, required = true }) {
   </div>;
 }
 
+function shopifyProductLabel(product) {
+  const currency = product.variants[0]?.currencyCode;
+  const startingPrice = product.variants.find((variant) => variant.availableForSale)?.price
+    ?? product.variants[0]?.price;
+  const priceLabel = startingPrice && currency ? ` · ${currency} ${startingPrice}` : "";
+  const variantHint = product.variantsTruncated ? " · first 25 variants" : "";
+  return `${product.title}${priceLabel}${variantHint}`;
+}
+
+function ShopifyProductDropdown({ products, field, selectedProduct, value, onSelect }) {
+  const [open, setOpen] = React.useState(false);
+  const [search, setSearch] = React.useState("");
+  const dropdown = React.useRef(null);
+  const trigger = React.useRef(null);
+  const panelId = `${field}-dropdown`;
+  const listId = `${field}-results`;
+  const query = search.trim().toLowerCase();
+  const matches = query
+    ? products.filter(({ title, handle }) => title.toLowerCase().includes(query)
+      || (handle ?? "").toLowerCase().includes(query))
+    : products;
+  const selection = selectedProduct ? shopifyProductLabel(selectedProduct) : "Select a product…";
+
+  React.useEffect(() => {
+    if (!open) return;
+    function dismissOutside(event) {
+      if (!dropdown.current?.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", dismissOutside);
+    return () => document.removeEventListener("pointerdown", dismissOutside);
+  }, [open]);
+
+  function openDropdown() {
+    setSearch("");
+    setOpen(true);
+  }
+
+  function closeDropdown() {
+    setOpen(false);
+    trigger.current.focus();
+  }
+
+  function selectProduct(productId, event) {
+    onSelect(productId, event.currentTarget.form);
+    closeDropdown();
+  }
+
+  function handleKeyDown(event) {
+    if (event.nativeEvent.isComposing) return;
+    if (!open) {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        openDropdown();
+      }
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeDropdown();
+      return;
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const options = [...event.currentTarget.querySelectorAll(".shopify-product-dropdown__option")];
+    if (!options.length) return;
+    const index = options.indexOf(event.target);
+    const next = event.key === "ArrowDown" ? index + 1 : (index < 0 ? options.length - 1 : index - 1);
+    const target = options[next] ?? event.currentTarget.querySelector('input[type="search"]');
+    event.preventDefault();
+    target.focus();
+  }
+
+  return <div className="shopify-product-dropdown" ref={dropdown} onKeyDown={handleKeyDown} onBlur={(event) => {
+    if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+  }}>
+    <input type="hidden" name={field} value={value} />
+    <button
+      type="button"
+      id={field}
+      ref={trigger}
+      className="shopify-product-dropdown__trigger"
+      aria-labelledby={`${field}-label ${field}-selection`}
+      aria-expanded={open}
+      aria-controls={open ? panelId : undefined}
+      onClick={() => { if (open) closeDropdown(); else openDropdown(); }}
+    >
+      <span id={`${field}-selection`}>{value && !selectedProduct ? "Previously linked product (not in imported catalog)" : selection}</span>
+    </button>
+    {open && <div id={panelId} className="shopify-product-dropdown__panel">
+      <input
+        type="search"
+        value={search}
+        placeholder="Search Shopify products"
+        aria-label="Search Shopify products"
+        aria-controls={listId}
+        autoComplete="off"
+        autoFocus
+        onChange={(event) => setSearch(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
+        }}
+      />
+      <p className="field-hint" role="status">
+        {matches.length ? `${matches.length} product${matches.length === 1 ? "" : "s"}` : "No products match your search."}
+      </p>
+      <ul id={listId} className="shopify-product-dropdown__list" aria-label="Shopify products">
+        {matches.map((product) => <li key={product.id}>
+          <button
+            type="button"
+            className="shopify-product-dropdown__option"
+            aria-current={product.id === value ? "true" : undefined}
+            onClick={(event) => selectProduct(product.id, event)}
+          >{shopifyProductLabel(product)}</button>
+        </li>)}
+      </ul>
+      {value && <button type="button" className="shopify-product-dropdown__option" onClick={(event) => selectProduct("", event)}>
+        Clear selection
+      </button>}
+    </div>}
+  </div>;
+}
+
 function ShopifyProductPicker({
   products, productId, variantIds, productIdField, variantIdField, productNameField, searchable = false,
 }) {
-  const [search, setSearch] = React.useState("");
   const [selectedProductId, setSelectedProductId] = React.useState(productId ?? "");
   const [selectedVariantIds, setSelectedVariantIds] = React.useState(variantIds ?? []);
   const initializedProduct = React.useRef("");
@@ -93,8 +213,8 @@ function ShopifyProductPicker({
     setSelectedVariantIds(variantIds ?? selectedProduct.variants.filter((variant) => variant.availableForSale).map((variant) => variant.id));
   }, [selectedProduct, variantIds]);
 
-  function chooseProduct(event) {
-    const productIdValue = event.currentTarget.value;
+  function chooseProduct(productIdValue, form) {
+    if (productIdValue === selectedProductId) return;
     const product = products.find((item) => item.id === productIdValue);
     setSelectedProductId(productIdValue);
     if (!product) {
@@ -105,7 +225,7 @@ function ShopifyProductPicker({
     const availableIds = product.variants.filter((variant) => variant.availableForSale).map((variant) => variant.id);
     initializedProduct.current = product.id;
     setSelectedVariantIds(availableIds);
-    const name = event.currentTarget.form.elements.namedItem(productNameField);
+    const name = form?.elements.namedItem(productNameField);
     if (name instanceof HTMLInputElement) name.value = product.title.slice(0, 100);
   }
 
@@ -116,49 +236,25 @@ function ShopifyProductPicker({
   const displayedVariantIds = new Set((selectedProduct?.variants ?? []).map((variant) => variant.id));
   const retainedVariantIds = selectedVariantIds.filter((id) => !displayedVariantIds.has(id)
     || selectedProduct?.variants.some((variant) => variant.id === id && !variant.availableForSale));
-  const searchQuery = search.trim().toLowerCase();
-  const matchingProducts = searchQuery
-    ? products.filter(({ title, handle }) => title.toLowerCase().includes(searchQuery)
-      || (handle ?? "").toLowerCase().includes(searchQuery))
-    : products;
-  const listedProducts = selectedProduct && !matchingProducts.includes(selectedProduct)
-    ? [selectedProduct, ...matchingProducts]
-    : matchingProducts;
-  const matchCount = matchingProducts.length;
-  const productOptions = listedProducts.map((product) => {
-    const currency = product.variants[0]?.currencyCode;
-    const startingPrice = product.variants.find((variant) => variant.availableForSale)?.price
-      ?? product.variants[0]?.price;
-    return <option key={product.id} value={product.id}>
-      {product.title}{startingPrice && currency ? ` · ${currency} ${startingPrice}` : ""}{product.variantsTruncated ? " · first 25 variants" : ""}
-    </option>;
-  });
   return <>
-    {searchable && products.length > 0 && <div className="field shopify-product-picker">
-      <label htmlFor={`${productIdField}-search`}>Search Shopify products</label>
-      <input
-        id={`${productIdField}-search`}
-        type="search"
-        value={search}
-        autoComplete="off"
-        aria-controls={productIdField}
-        onChange={(event) => setSearch(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
-        }}
-      />
-      <span className="field-hint" role="status">
-        {searchQuery && (matchCount ? `${matchCount} matching product${matchCount === 1 ? "" : "s"}` : "No products match your search.")}
-      </span>
-    </div>}
-    <label className="field shopify-product-picker">
-      <span>Choose an imported Shopify product</span>
-      <select id={productIdField} name={productIdField} value={selectedProductId} onChange={chooseProduct}>
-        <option value="">{products.length ? "Select a product…" : "Sync products from Shopify first"}</option>
-        {selectedProductId && !selectedProduct && <option value={selectedProductId}>Previously linked product (not in imported catalog)</option>}
-        {productOptions}
-      </select>
-    </label>
+    <div className="field shopify-product-picker">
+      <label id={`${productIdField}-label`} htmlFor={productIdField}>Choose an imported Shopify product</label>
+      {searchable && products.length > 0
+        ? <ShopifyProductDropdown
+          products={products}
+          field={productIdField}
+          selectedProduct={selectedProduct}
+          value={selectedProductId}
+          onSelect={chooseProduct}
+        />
+        : <select id={productIdField} name={productIdField} value={selectedProductId} onChange={(event) => {
+          chooseProduct(event.currentTarget.value, event.currentTarget.form);
+        }}>
+          <option value="">{products.length ? "Select a product…" : "Sync products from Shopify first"}</option>
+          {selectedProductId && !selectedProduct && <option value={selectedProductId}>Previously linked product (not in imported catalog)</option>}
+          {products.map((product) => <option key={product.id} value={product.id}>{shopifyProductLabel(product)}</option>)}
+        </select>}
+    </div>
     {selectedProduct ? <fieldset className="shopify-variant-picker">
       <legend>Choose variants</legend>
       <p className="field-hint">Shoppers see these variants with live prices and availability from Shopify.</p>
@@ -299,7 +395,7 @@ export function Editor() {
   React.useEffect(() => {
     const stylesheet = document.createElement("link");
     stylesheet.rel = "stylesheet";
-    stylesheet.href = "/css/editor.css?v=shopify-variants-1";
+    stylesheet.href = "/css/editor.css?v=shopify-product-dropdown-1";
     stylesheet.dataset.editorStyles = "true";
     document.head.append(stylesheet);
     document.title = "Storefront editor | Valmond";

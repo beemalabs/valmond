@@ -282,6 +282,60 @@ h2 { font-size: 1.85rem; }
 .shopify-disconnect { display: grid; gap: .35rem; }
 .shopify-disconnect .button { inline-size: 100%; background: transparent; }
 .shopify-product-picker { margin-block-end: .75rem; }
+.shopify-product-dropdown { position: relative; }
+.shopify-product-dropdown__trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  text-align: start;
+  cursor: pointer;
+}
+.shopify-product-dropdown__trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shopify-product-dropdown__trigger::after {
+  content: "";
+  flex: none;
+  inline-size: .45rem;
+  block-size: .45rem;
+  margin-block-start: -.2rem;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+.shopify-product-dropdown__panel {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 100%;
+  inset-inline: 0;
+  display: grid;
+  gap: .35rem;
+  padding: .45rem;
+  border: 1px solid var(--field-border);
+  border-block-start: 0;
+  background: var(--surface);
+  box-shadow: 0 .5rem 1rem rgb(35 28 23 / 12%);
+}
+.shopify-product-dropdown__list {
+  max-block-size: min(15rem, 40dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shopify-product-dropdown__list:empty { display: none; }
+.shopify-product-dropdown__option {
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: .45rem .6rem;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.shopify-product-dropdown__option:is(:hover, :focus-visible, [aria-current="true"]) { background: var(--panel); }
+.shopify-product-dropdown__option:focus-visible { outline-offset: -2px; }
 .shopify-variant-picker {
   display: grid;
   min-inline-size: 0;
@@ -472,7 +526,7 @@ h2 { font-size: 1.85rem; }
 .field-wide { grid-column: 1 / -1; }
 .field > label, .field > span:first-child { font-weight: 500; }
 
-.field :where(input:not([type="checkbox"]), textarea, select) {
+.field :where(input:not([type="checkbox"], [type="hidden"]), textarea, select, .shopify-product-dropdown__trigger) {
   min-inline-size: 0;
   min-block-size: 2.75rem;
   inline-size: 100%;
@@ -598,7 +652,7 @@ input[type="checkbox"] { accent-color: var(--action); }
 @media (hover: hover) {
   .button.quiet:hover:not(:disabled),
   :is(.settings-link, .look-link):hover,
-  .field :where(input, select, textarea):hover { background: var(--panel); }
+  .field :where(input, select, textarea, .shopify-product-dropdown__trigger):hover { background: var(--panel); }
   .button.primary:hover { background: var(--action-hover); }
   .text-link:hover { color: var(--action); }
 }
