@@ -20,13 +20,13 @@ For production, build the React app with `npm run build`, then run `npm start`. 
 
 Prepare the shipped artwork with `python tools/prep.py` after installing Pillow.
 
-## Create an editor account
+## Provision a brand
 
 Set `VALMOND_EDITOR_EMAIL` and `VALMOND_EDITOR_PASSWORD` in the server environment before the first start to provision the editor for the Valmond storefront. Use a password of at least 12 characters. For local development, you can put the variables in an ignored `.env` file and run `node --env-file=.env app/server.mjs`.
 
-With the app already running, set `VALMOND_EDITOR_PASSWORD` in a separate terminal and run `npm run merchant:add -- valmond editor@example.com` to create the Valmond editor account. Use the same data directory as the server.
+Each brand starts with a unique storefront slug and one owner email. In a shell with the same database and storage settings as the server, set `VALMOND_EDITOR_PASSWORD` for the owner and run `npm run merchant:add -- atelier owner@atelier.example`. Substitute the brand's slug and owner email. Use `valmond` as the slug to provision the owner of the default storefront.
 
-To provision another storefront, use its slug in place of `valmond`. That merchant signs in at `/editor` and their storefront becomes available at `/s/<slug>` on first publish.
+The owner signs in at `/editor` and lands in their brand's editor. They can connect their Shopify store in **Store settings** and publish when the storefront is ready. Shoppers can then visit `/s/<brand-slug>`.
 
 ## Edit and publish
 
@@ -37,6 +37,8 @@ Choose **Store settings** to edit the brand, season, and storefront copy. Choose
 In **Store settings**, connect a Shopify store with its `*.myshopify.com` domain. Valmond authorizes the connection to read products and encrypts expiring access and refresh tokens in its database. Tokens are refreshed server-side when needed. **Sync products from Shopify** imports and caches up to 1,000 active products and the first 25 variants of each. The editor flags products with more variants. **Disconnect store** removes Valmond's saved connection, imported catalog, and pending authorization attempts. The app remains installed in Shopify.
 
 The shopping drawer loads variant names, prices in the Shopify storefront currency, and availability from the Shopify Storefront API. Make the linked products available to the Shopify Online Store sales channel and publish the look in Valmond. Shoppers can add the exact variants to their bag and continue to Shopify-hosted checkout. Draft previews show live product information. Checkout uses the published storefront.
+
+To allow guest purchases, go to **Settings → Checkout** in Shopify admin and turn off **Require customers to sign in to their account before checkout**. Manage optional shopper accounts under **Settings → Customer accounts** in Shopify.
 
 If Shopify reports “Online Store channel is locked,” open **Online Store → Preferences** in Shopify. When the store is ready for shoppers, turn off **Password protection** under **Store access** and save. Shopify requires an eligible plan to remove password protection. [Shopify password protection](https://help.shopify.com/en/manual/online-store/themes/password-page)
 
